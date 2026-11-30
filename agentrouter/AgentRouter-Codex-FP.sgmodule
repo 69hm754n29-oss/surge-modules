@@ -11,8 +11,8 @@
 AgentRouter Codex 指纹 = title="AgentRouter Codex 指纹",content="点刷新查看本地匹配计数",style=info,script-name=AgentRouter Codex 指纹面板
 
 [Script]
-AgentRouter Codex 指纹面板 = type=generic,timeout=10,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/agentrouter/agentrouter_codex_fp.js?v=20261127-2,script-update-interval=300,argument=mode=panel&ver={{{Codex版本}}}&os={{{系统描述}}}&arch={{{架构}}}&term={{{终端标识}}}&ttl={{{会话复用分钟}}}
-AgentRouter Codex 指纹 = type=http-request,pattern=^https?://([A-Za-z0-9_-]+\.)*(agentrouter\.org|air-outer\.com)(:[0-9]+)?/v1/responses(/compact)?/?(\?[^#]*)?$,requires-body=1,max-size=-1,timeout=10,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/agentrouter/agentrouter_codex_fp.js?v=20261127-2,script-update-interval=300,argument=mode={{{指纹模式}}}&ver={{{Codex版本}}}&os={{{系统描述}}}&arch={{{架构}}}&term={{{终端标识}}}&ttl={{{会话复用分钟}}}
+AgentRouter Codex 指纹面板 = type=generic,timeout=10,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/agentrouter/agentrouter_codex_fp.js?v=20261130-1,script-update-interval=300,argument=mode=panel&ver={{{Codex版本}}}&os={{{系统描述}}}&arch={{{架构}}}&term={{{终端标识}}}&ttl={{{会话复用分钟}}}
+AgentRouter Codex 指纹 = type=http-request,pattern=^https?://([A-Za-z0-9_-]+\.)*(agentrouter\.org|air-outer\.com)(:[0-9]+)?/v1/responses(/compact)?/?(\?[^#]*)?$,requires-body=1,max-size=-1,timeout=10,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/agentrouter/agentrouter_codex_fp.js?v=20261130-1,script-update-interval=300,argument=mode={{{指纹模式}}}&ver={{{Codex版本}}}&os={{{系统描述}}}&arch={{{架构}}}&term={{{终端标识}}}&ttl={{{会话复用分钟}}}
 
 [MITM]
 hostname = %APPEND% agentrouter.org, *.agentrouter.org, air-outer.com, *.air-outer.com

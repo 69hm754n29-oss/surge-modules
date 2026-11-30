@@ -81,13 +81,13 @@
   }
   function panel() {
     var c=read(COUNT), last=read(LAST);
-    finish({title:'AgentRouter Codex HTTP 指纹',content:[
-      'UA  '+UA,
-      '范围  Responses HTTP；不模拟 TLS/HTTP2/设备证明',
-      '今日  '+(c && c.day===day() ? c.n : 0)+' 次 / 正文 '+(c && c.day===day() ? c.body : 0)+' 次',
-      '最后  '+(last ? last.endpoint+' / '+last.mode+' / 会话 '+last.sid : '尚未匹配请求'),
-      '不记录令牌、正文或服务端路由值'
-    ].join('\n'),style:c && c.day===day() && c.n ? 'good' : 'info'});
+    var n=c && c.day===day() ? c.n : 0;
+    var txt='今日 '+n+' 次';
+    if(n && last && last.ts){
+      var d=new Date(last.ts);
+      txt+=' · 最后 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+    }
+    finish({title:'AgentRouter Codex 指纹',content:txt,style:n?'good':'info'});
   }
   try { if (mode==='panel') panel(); else run(); } catch (_) { finish({}); }
   function run() {

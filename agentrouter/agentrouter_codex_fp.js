@@ -21,6 +21,8 @@
   var os = safe(arg('os', 'Mac OS 27.2.1'), 'Mac OS 27.2.1');
   var arch = safe(arg('arch', 'arm64'), 'arm64');
   var terminal = safe(arg('term', 'iTerm.app/3.6.6'), 'iTerm.app/3.6.6');
+  var rmode = safe(arg('rmode', 'full'), 'full').toLowerCase();
+  if (['auto','full','headers','minimal'].indexOf(rmode) < 0) rmode = 'full';
   var ttl = Math.min(10080, Math.max(1, parseInt(arg('ttl', '360'), 10) || 360));
   var UA = 'codex_cli_rs/' + version + ' (' + os + '; ' + arch + ') ' + terminal;
   var COUNT = 'ar.codex.v2.count';
@@ -82,12 +84,20 @@
   function panel() {
     var c=read(COUNT), last=read(LAST);
     var n=c && c.day===day() ? c.n : 0;
-    var txt='今日 '+n+' 次';
+    var when='';
     if(n && last && last.ts){
       var d=new Date(last.ts);
-      txt+=' · 最后 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+      when=' · 最后 '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
     }
-    finish({title:'AgentRouter Codex 指纹',content:txt,style:n?'good':'info'});
+    finish({
+      title:n ? '已生效 '+n+' 次' : '今日未生效',
+      content:[
+        'UA  '+UA,
+        '模式  '+rmode+(n ? ' · 改正文 '+(c.body||0)+' 次' : '')+when,
+        n ? '服务器是否放行看请求结果，面板只管本地改写' : '发一条请求后点刷新；计数为 0 说明规则没命中'
+      ].join('\n'),
+      style:n ? 'good' : 'info'
+    });
   }
   try { if (mode==='panel') panel(); else run(); } catch (_) { finish({}); }
   function run() {

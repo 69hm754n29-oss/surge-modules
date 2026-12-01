@@ -3,7 +3,7 @@
 #!author=杏九 / Minis
 #!category=Minis
 #!system=ios
-#!version=2026-11-30.0825
+#!version=2026-12-01.0205
 
 [Rule]
 DOMAIN,sensors.umetrip.com.cn,REJECT

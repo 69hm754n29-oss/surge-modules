@@ -15,6 +15,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # 关键：xhs/build.py 要打 api.github.com，匿名额度是共享 runner IP 的 60 次/小时，常被别的任务吃光 → 403
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

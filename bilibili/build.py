@@ -21,7 +21,7 @@ SRC = {
 MY_ARGS = [
     ('首页标签', '推荐|热门'), ('底部导航', '177|181'), ('动态最常访问', 'auto'), ('创作中心', '0'),
     ('过滤置顶评论广告', '1'), ('优化评论区加载', 'bilibili.protobuf.request'), ('空降助手', 'bilibili.airborne'),
-    ('空降助手策略', 'DIRECT'), ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''),
+    ('空降助手域名', 'bsb.prts.cc'), ('空降助手策略', 'DIRECT'), ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''),
 ]
 MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}'
 MY_SCRIPTS = [
@@ -82,7 +82,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.auto'
+    build = f'{stamp}.auto.bsb1'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})
@@ -96,13 +96,13 @@ def main():
     up_desc_args = re.search(r'^#!arguments-desc=(.*)$', up['module'], re.M)
     lines = [
         '#!name=哔哩哔哩 · 增强 + 皮肤（自动更新）',
-        '#!desc=合并 kokoryh 增强与 ClydeTime 皮肤：去广告、空降助手、评论区净化、首页标签与底栏可自选、我的页精简、皮肤与账户展示。每天自动跟随上游重新生成。',
+        '#!desc=合并 kokoryh 增强与 ClydeTime 皮肤：去广告、评论区净化、首页标签与底栏可自选、我的页精简、皮肤与账户展示。空降数据接入 BilibiliSponsorBlock/plugin（小电视空降助手），默认 bsb.prts.cc。每天自动跟随上游重新生成。',
         '#!author=Minis / kokoryh / ClydeTime',
         '#!category=Minis',
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n可选标签：40 推荐 / 41 热门 / 39 直播 / 3502 动画 / 3503 影视；底栏：177 首页 / 179 动态 / 181 我的 / 670 发布 / 3609 会员购。\\n自定义装扮：装扮套装 id 或名字，留空用自带皮肤。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n可选标签：40 推荐 / 41 热门 / 39 直播 / 3502 动画 / 3503 影视；底栏：177 首页 / 179 动态 / 181 我的 / 670 发布 / 3609 会员购。\\n自定义装扮：装扮套装 id 或名字，留空用自带皮肤。\\n空降助手项目：https://github.com/BilibiliSponsorBlock/plugin；空降助手域名只填主机名，默认 bsb.prts.cc，备用 bsb.mugendaimewtype.com，勿填旧 bsbsb.top。仅查询 sponsor 广告片段，保留原客户端兼容逻辑，不会把浏览器插件注入 App。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:
@@ -119,6 +119,12 @@ def main():
             body.append('h2 = true')
         lines += [f'[{sec}]'] + body + ['']
     mod = '\n'.join(lines)
+    # 上游若移除可配置空降主机，停止构建，避免发布后静默回退到旧服务。
+    airborne = [l for l in secs['Script'] if l.strip().startswith('{{{空降助手}}} =')]
+    if (len(airborne) != 1 or 'sponsorBlockHost' not in airborne[0]
+            or '{{{空降助手域名}}}' not in airborne[0]
+            or 'DOMAIN,{{{空降助手域名}}},{{{空降助手策略}}}' not in mod):
+        sys.exit('空降助手主机参数/分流规则发生变化，中止，需人工检查')
     open(os.path.join(HERE, 'bilibili.sgmodule'), 'w', encoding='utf-8').write(mod)
 
     lock = {k: __import__('hashlib').sha256(v.encode()).hexdigest()[:16] for k, v in up.items()}

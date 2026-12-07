@@ -52,6 +52,27 @@ def sections(text):
     return meta, secs, order
 
 
+def check_airborne_args(script_lines):
+    """保留空降助手的自定义主机和请求策略，不能静默使用脚本默认值。"""
+    entries = [line for line in script_lines
+               if line.partition('=')[0].strip() == '{{{空降助手}}}']
+    if len(entries) != 1:
+        sys.exit('空降助手脚本缺失或重复，中止，需人工检查')
+
+    line = entries[0]
+    field = re.search(r',\s*argument\s*=\s*"\s*', line)
+    if not field:
+        sys.exit('空降助手缺少 argument 参数，中止，需人工检查')
+    try:
+        args, end = json.JSONDecoder().raw_decode(line, field.end())
+    except json.JSONDecodeError:
+        sys.exit('空降助手 argument 不是有效的 JSON，中止，需人工检查')
+    if (not isinstance(args, dict) or not re.match(r'\s*"\s*(?:,|$)', line[end:])
+            or args.get('bsbHost') != '{{{空降助手域名}}}'
+            or args.get('bsbPolicy') != '{{{空降助手策略}}}'):
+        sys.exit('空降助手 bsbHost/bsbPolicy 参数绑定发生变化，中止，需人工检查')
+
+
 def js_literal(obj):
     s = json.dumps(obj, ensure_ascii=False)
     return s.replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
@@ -65,6 +86,7 @@ def main():
     meta, secs, order = sections(up['module'])
     if 'Script' not in secs or 'MITM' not in secs:
         sys.exit('上游模块结构变化（缺少 [Script]/[MITM]），中止，需人工检查')
+    check_airborne_args(secs['Script'])
 
     # 上游新增参数自动并入
     up_args = re.search(r'^#!arguments=(.*)$', up['module'], re.M)
@@ -119,12 +141,6 @@ def main():
             body.append('h2 = true')
         lines += [f'[{sec}]'] + body + ['']
     mod = '\n'.join(lines)
-    # 上游若移除可配置空降主机，停止构建，避免发布后静默回退到旧服务。
-    airborne = [l for l in secs['Script'] if l.strip().startswith('{{{空降助手}}} =')]
-    if (len(airborne) != 1 or 'sponsorBlockHost' not in airborne[0]
-            or '{{{空降助手域名}}}' not in airborne[0]
-            or 'DOMAIN,{{{空降助手域名}}},{{{空降助手策略}}}' not in mod):
-        sys.exit('空降助手主机参数/分流规则发生变化，中止，需人工检查')
     open(os.path.join(HERE, 'bilibili.sgmodule'), 'w', encoding='utf-8').write(mod)
 
     lock = {k: __import__('hashlib').sha256(v.encode()).hexdigest()[:16] for k, v in up.items()}

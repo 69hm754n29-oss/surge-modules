@@ -33,7 +33,7 @@ http-response-jq ^http:\/\/[^?]+\/resolve\?host=(?:ap[ip]\.bilibili\.com|grpc\.b
 http-response-jq ^https:\/\/api\.live\.bilibili\.com\/xlive\/open-interface\/v2\/tracker\/conf\? '.data.domains = ["wss://tracker.chat.bilibili.com"]'
 http-response-jq ^https:\/\/api\.bilibili\.com\/x\/pd-proxy\/tracker\? '.data[][]? = "stun.chat.bilibili.com:3478"'
 http-response-jq ^https:\/\/api\.bilibili\.com\/pgc\/view\/v2\/app\/season\? 'del(.data.payment)'
-http-response-jq ^https:\/\/api\.bilibili\.com\/pgc\/page\/channel\? '.data.modules |= map(select(.type != "TIP") | if .type == "BANNER" then .module_data.items |= map(select(.url | startswith("https://www.bilibili.com/blackboard/era/") | not)) else . end)'
+http-response-jq ^https:\/\/api\.bilibili\.com\/(?:pgc\/page\/channel|ogv\/page\/v2\/(?:bangumi|cinema))\? '.data.modules |= map(select(.type | IN("TIP", "TIP_V2") | not) | if .type == "BANNER" then .module_data.items |= map(select(.url | startswith("https://www.bilibili.com/blackboard/era/") | not)) else . end)'
 
 [Script]
 bili-merge-json = type=http-response,pattern=^https?:\/\/(?:app\.bilibili\.com\/x\/(?:resource\/show\/tab\/v2|v2\/(?:account\/(?:mine(?:\/ipad)?|myinfo)|space))|api\.bilibili\.com\/x\/vip\/(?:web\/vip_center\/combine|price\/panel\/lexi|top_panel_info))(?:\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili/bilibili.allinone.js,argument="首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}"

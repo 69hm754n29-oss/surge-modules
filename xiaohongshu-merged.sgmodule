@@ -2,7 +2,7 @@
 #!desc=奶思上游 + 墨鱼镜像 + 图文信息流过滤 + 笔记实况保存。无需同时开启旧模块。
 #!author=fmz200 / ddgksf2013 / Polly-ai / Minis
 #!system=ios
-#!version=40a07fcaa378
+#!version=ea21e0c3c7a2
 
 [Rule]
 DOMAIN,ads-img-qc.xhscdn.com,REJECT

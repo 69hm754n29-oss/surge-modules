@@ -1,0 +1,39 @@
+name: jd-webview-upstream-sync
+on:
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'jd/build.py'
+      - 'jd/test_build.py'
+      - '.github/workflows/jd.yml'
+permissions:
+  contents: write
+concurrency:
+  group: jd-webview-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test patch invariants
+        run: python3 -m unittest discover -s jd -p 'test_*.py' -v
+      - name: Build from latest upstream
+        run: python3 jd/build.py
+      - name: Commit only validated JD outputs
+        run: |
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add jd-webview.sgmodule jd/upstream.lock.json
+          if git diff --cached --quiet; then
+            echo 'JD upstream unchanged; no commit needed'
+          else
+            git commit -m 'JD: sync upstream with WebView memory patch'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

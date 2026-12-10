@@ -3,7 +3,7 @@
 #!author=树先生 / Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-09.1124
+#!version=2026-12-10.0302
 
 [Rule]
 DOMAIN,as.xiaojukeji.com,REJECT

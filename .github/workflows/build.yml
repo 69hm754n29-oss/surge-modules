@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'damai/build.py'
       - '*/build.py'
       - '*/surge_shim.js'
       - '*/template_*.js'

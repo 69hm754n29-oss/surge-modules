@@ -1,0 +1,29 @@
+#!name=大麦去广告
+#!desc=移除开屏广告、弹窗广告、更新提示，精简首页/影院场馆/我的/搜索页，支持自定义首页。移植自杏九的 Loon 插件 xingjiu29/Damai，跟随上游自动更新。
+#!author=杏九 / Minis
+#!category=Minis
+#!system=ios
+#!version=2026-12-12.1442
+#!arguments=hide_home_hotitem:"true",hide_home_hotshow:"true",hide_home_movie_coming:"true"
+#!arguments-desc=- 首页隐藏「必看演出」: ["false","true"] 关闭后恢复首页必看演出模块\n- 首页隐藏「热映电影」: ["false","true"] 关闭后恢复首页热映电影模块\n- 首页隐藏「待映电影」: ["false","true"] 关闭后恢复首页待映电影模块
+
+[Rule]
+AND,((DOMAIN,acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN,guide-acs.m.taobao.com),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
+AND,((DOMAIN,guide-acs.m.taobao.com),(PROTOCOL,QUIC)),REJECT
+
+[Header Rewrite]
+http-request ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/ header-replace Accept-Encoding gzip
+http-request ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/ header-del available-dictionary
+http-request ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/ header-del Available-Dictionary
+http-request ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/ header-del x-zstd
+http-request ^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/ header-del X-Zstd
+
+[Script]
+damai.大麦去广告 = type=http-response,pattern=^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/mtop\.damai\.,requires-body=1,max-size=-1,timeout=10,engine=jsc,script-path=https://raw.githubusercontent.com/xingjiu29/Damai/refs/heads/main/Damai.js,script-update-interval=21600,argument="hide_home_hotitem={{{hide_home_hotitem}}}&hide_home_hotshow={{{hide_home_hotshow}}}&hide_home_movie_coming={{{hide_home_movie_coming}}}"
+damai.大麦更新提示 = type=http-response,pattern=^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/mtop\.alibaba\.emas\.publish\.update\.get\/,requires-body=1,max-size=-1,timeout=10,engine=jsc,script-path=https://raw.githubusercontent.com/xingjiu29/Damai/refs/heads/main/Damai.js,script-update-interval=21600,argument="hide_home_hotitem={{{hide_home_hotitem}}}&hide_home_hotshow={{{hide_home_hotshow}}}&hide_home_movie_coming={{{hide_home_movie_coming}}}"
+damai.大麦电影广告 = type=http-response,pattern=^https?:\/\/(?:acs|guide-acs)\.m\.taobao\.com\/gw\/mtop\.film\.,requires-body=1,max-size=-1,timeout=10,engine=jsc,script-path=https://raw.githubusercontent.com/xingjiu29/Damai/refs/heads/main/Damai.js,script-update-interval=21600,argument="hide_home_hotitem={{{hide_home_hotitem}}}&hide_home_hotshow={{{hide_home_hotshow}}}&hide_home_movie_coming={{{hide_home_movie_coming}}}"
+
+[MITM]
+hostname = %APPEND% acs.m.taobao.com, guide-acs.m.taobao.com, *.gds.alibabadns.com

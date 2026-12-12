@@ -3,7 +3,7 @@
 #!author=buyikun / Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-12.0738
+#!version=2026-12-12.0935
 #!arguments=VirtBase:"https://danmu.192.0.2.1.sslip.io",ApiBase:"",MergeServer:"false",IqiyiMode:"直连",YoukuMode:"直连",TencentMode:"关闭",MangoMode:"关闭",BiliMode:"关闭",ProxyPolicy:"",MediaRefKey:"",TmdbToken:"",DanmuLimit:"8000",MergeSame:"true",LikeBadge:"true",ColorMode:"true",RedisRest:"",RedisToken:""
 #!arguments-desc=- 播放器弹幕源填 https://danmu.192.0.2.1.sslip.io（与「虚拟地址」保持一致）。\n- 虚拟地址: 填进播放器的弹幕源地址。该域名解析到 127.0.0.1、后面没有服务器，请求全由插件本地答（备用域名 danmu.localtest.me）；改了这里也要把新域名加进本插件 MitM 名单\n- 回源地址（选填）: 你自己的 danmu_api 地址：本地没中时插件替你去它那取弹幕、匹配并合并搜索结果；留空则纯本地。老用法里填的真实服务地址放这里也兼容\n- 合并回源结果（开启会变慢）: ["false","true"] 搜索时把回源地址的结果一起显示（本地在前）；关闭只显示本地结果，更快；没填回源地址时此开关无作用\n- 爱奇艺: ["直连","代理","关闭"] 取弹幕方式：直连走手机网络（避机房 IP 风控）；代理走下方「代理策略名」的策略组；关闭则该源不参与\n- 优酷视频: ["直连","代理","关闭"] 优酷对机房 IP 也有风控，建议保持直连\n- 腾讯视频: ["直连","代理","关闭"] 默认关闭，需要时打开\n- 芒果TV: ["直连","代理","关闭"] 默认关闭，需要时打开\n- B站弹幕: ["直连","代理","关闭"] 港澳台限定番剧需设为代理并填策略组名；默认关闭\n- 代理策略名: 填 Loon 的策略组名称；不加默认直连\n- MediaRef 密钥（选填）: 填了之后 match 先查 mediaref.org 映射库，按 TMDB 编号直接定位各平台合集与集数（合集拆分、集号偏移都能对上），查不到自动走原流程；不填则不启用。密钥在 mediaref.org 注册申请\n- TMDB 令牌（选填）: 填 TMDB 的 Read Access Token：增强播出平台自动识别；同时填了 MediaRef 密钥时可按 TMDB 编号直查映射、更快更准。不填则用 TVmaze 与 Bangumi 查询\n- 弹幕条数上限: 每集最多返回的弹幕条数（仅本地源），默认 8000；填 0 表示不限制（内部封顶 3 万条防内存峰值）\n- 合并相同弹幕: ["false","true"] 一分钟内文字相同的弹幕合并为一条并显示 x N（规则同 danmu_api），默认开\n- 弹幕点赞数: ["false","true"] 给自带点赞数的弹幕缀上点赞标记（爱奇艺、芒果、B站有数据；规则同 danmu_api），默认开\n- 随机颜色: ["false","true"] 白色弹幕随机上色：从颜色池抽色，另有 20% 概率走粉→蓝渐变色（按出现时间流转）；规则与颜色池同 danmu_api，默认开\n- 云缓存地址（选填）: Upstash Redis 的 REST 地址；与下方令牌都填了才启用云缓存（弹幕 24 小时、搜索 10 分钟、平台识别结果），多设备共享\n- 云缓存令牌（选填）: Upstash Redis 的读写令牌
 

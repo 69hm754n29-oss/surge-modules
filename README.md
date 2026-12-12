@@ -9,6 +9,7 @@
 | 滴滴出行（no-resolve） | `didi-noresolve.sgmodule` | ifflagged/Romeo |
 | 百度贴吧去广告（no-resolve） | `tieba-noresolve.sgmodule` | app2smile/rules |
 | 航旅纵横去广告 | `umetrip.sgmodule` | xingjiu29/Umetrip（Loon→Surge 自动转换） |
+| 弹幕本地优先（Surge 移植，跟随上游） | `danmu.sgmodule` | buyikun/myown 的 Loon 插件 danmu.lpx（Loon→Surge 自动转换） |
 | 重启记录器 | `restart-logger.sgmodule` | 本地，无上游 |
 | 小红书合并版（自动跟随上游） | `xiaohongshu-merged.sgmodule` | fmz200/wool_scripts + Polly-ai/Wynston（墨鱼镜像）+ 本地实况处理 |
 | AgentRouter Codex 指纹补全 | `agentrouter/AgentRouter-Codex-FP.sgmodule` | 本地，无上游 |

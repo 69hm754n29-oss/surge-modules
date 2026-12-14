@@ -6,7 +6,6 @@ on:
   push:
     paths:
       - 'damai/build.py'
-      - 'dianping/build.py'
       - '*/build.py'
       - '*/surge_shim.js'
       - '*/template_*.js'
@@ -33,7 +32,7 @@ jobs:
           git ls-files '*.sgmodule' '*.js' | xargs -r -I{} cp --parents {} /tmp/before/ 2>/dev/null || true
           sh build_all.sh
           # 只校验生成产物，模板里有占位符
-          for f in bilibili/bilibili.allinone.js bilibili/bilibili.skin.js danmu/danmu.surge.js dianping/Dianping-Home.js dianping/Dianping-Feed.js restart-logger.js; do
+          for f in bilibili/bilibili.allinone.js bilibili/bilibili.skin.js danmu/danmu.surge.js restart-logger.js; do
             [ -f "$f" ] && { node --check "$f" || exit 1; }
           done
       - name: Commit if changed

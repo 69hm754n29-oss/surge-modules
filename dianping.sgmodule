@@ -1,11 +1,16 @@
 #!name=大众点评去广告
-#!desc=移除开屏广告，精简首页/我的页/搜索页，去掉搜索框填充词，支持自定义首页频道。移植自 @SummerSun @杏九 的 Loon 插件 xingjiu29/Dianping，跟随上游自动更新。
+#!desc=移除开屏广告，精简首页/我的页/搜索页，去掉搜索框填充词，支持自定义首页频道。含 QUIC 阻断（否则点评会绕开 MITM 直取广告素材）。移植自 @SummerSun @杏九 的 Loon 插件 xingjiu29/Dianping，跟随上游自动更新。
 #!author=@SummerSun @杏九 / Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-14.0141
+#!version=2026-12-14.0232
 #!arguments=home_hide_feed:"true",hide_tab_city:"false",hide_tab_hottopic:"true",hide_tab_nearby:"true",hide_tab_follow:"true",my_hide_wallet_row:"true"
 #!arguments-desc=- 隐藏首页信息流: ["false","true"] 开启后隐藏首页信息流瀑布；关闭则恢复原信息流\n- 隐藏城市频道: ["false","true"] 默认保留城市频道；四个频道全开时会自动保留\n- 隐藏热点频道: ["false","true"] 默认隐藏首页顶部「热点」频道\n- 隐藏附近频道: ["false","true"] 默认隐藏首页顶部「附近」频道\n- 隐藏关注频道: ["false","true"] 默认隐藏首页顶部「关注」频道\n- 我的页隐藏「卡券/钱包」行: ["false","true"] 隐藏卡券、钱包、免费试、大众评审等
+
+[Rule]
+AND,((DOMAIN-SUFFIX,dianping.com,extended-matching),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,meituan.com,extended-matching),(PROTOCOL,QUIC)),REJECT
+AND,((DOMAIN-SUFFIX,meituan.net,extended-matching),(PROTOCOL,QUIC)),REJECT
 
 [Map Local]
 ^https?:\/\/mapi\.dianping\.com\/mapi\/operating\/loadsplashconfig\.bin data-type=text data="" status-code=404
@@ -28,4 +33,4 @@
 点评-去境外首页信息流 = type=http-response,pattern=^https?:\/\/mapi\.dianping\.com\/mapi\/guesslike\/overseafeeds\.bin,requires-body=1,max-size=-1,binary-body-mode=1,timeout=10,engine=jsc,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/dianping/Dianping-Feed.js,argument="home_hide_feed={{{home_hide_feed}}}"
 
 [MITM]
-hostname = %APPEND% mapi.dianping.com
+hostname = %APPEND% mapi.dianping.com, *.dianping.com, *.meituan.net, *.meituan.com, appsec-mobile.meituan.com

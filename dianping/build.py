@@ -171,6 +171,16 @@ def main():
     for line in secs.get('Mitm', []):
         if '=' in line:
             mitm += [x.strip() for x in line.split('=', 1)[1].split(',') if x.strip()]
+    # 点评首页/开屏的真实流量会走 meituan.net 系 CDN 与 QUIC；不拦 QUIC 就完全绕开 MITM
+    for extra in ('*.dianping.com', '*.meituan.net', '*.meituan.com', 'appsec-mobile.meituan.com'):
+        if extra not in mitm:
+            mitm.append(extra)
+
+    # 强制回退标准 HTTPS：QUIC 走 UDP，Surge 不解析也就无法改写
+    quic_rules = []
+    for suffix in ('dianping.com', 'meituan.com', 'meituan.net'):
+        quic_rules.append(
+            'AND,((DOMAIN-SUFFIX,%s,extended-matching),(PROTOCOL,QUIC)),REJECT' % suffix)
 
     decl = ','.join('%s:"%s"' % (n, d) for n, d, _t, _g, _s in args)
     adesc = ['- %s: ["false","true"] %s' % (tag, desc) if typ == 'switch'
@@ -179,6 +189,7 @@ def main():
     mod = [
         '#!name=大众点评去广告',
         '#!desc=移除开屏广告，精简首页/我的页/搜索页，去掉搜索框填充词，支持自定义首页频道。'
+        '含 QUIC 阻断（否则点评会绕开 MITM 直取广告素材）。'
         '移植自 @SummerSun @杏九 的 Loon 插件 xingjiu29/Dianping，跟随上游自动更新。',
         '#!author=@SummerSun @杏九 / Minis',
         '#!category=Minis',
@@ -187,6 +198,8 @@ def main():
         '#!arguments=' + decl,
         '#!arguments-desc=' + '\\n'.join(adesc),
     ]
+    if quic_rules:
+        mod += ['', '[Rule]'] + quic_rules
     if url_rw:
         mod += ['', '[URL Rewrite]'] + url_rw
     if header_rw:

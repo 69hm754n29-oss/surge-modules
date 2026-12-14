@@ -11,6 +11,7 @@
 | 航旅纵横去广告 | `umetrip.sgmodule` | xingjiu29/Umetrip（Loon→Surge 自动转换） |
 | 弹幕本地优先（Surge 移植，跟随上游） | `danmu.sgmodule` | buyikun/myown 的 Loon 插件 danmu.lpx（Loon→Surge 自动转换） |
 | 大麦去广告（跟随上游） | `damai.sgmodule` | xingjiu29/Damai（Loon→Surge 自动转换） |
+| 大众点评去广告（跟随上游） | `dianping.sgmodule` | xingjiu29/Dianping（Loon→Surge 自动转换） |
 | 重启记录器 | `restart-logger.sgmodule` | 本地，无上游 |
 | 小红书合并版（自动跟随上游） | `xiaohongshu-merged.sgmodule` | fmz200/wool_scripts + Polly-ai/Wynston（墨鱼镜像）+ 本地实况处理 |
 | AgentRouter Codex 指纹补全 | `agentrouter/AgentRouter-Codex-FP.sgmodule` | 本地，无上游 |

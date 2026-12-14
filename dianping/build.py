@@ -97,16 +97,15 @@ def parse_args(plugin):
 
 
 def convert_rewrite(lines, header_rw):
-    """Loon: request if ${url} ~= /re/i then reject(404) → Surge [URL Rewrite] reject"""
+    """Loon: request if ${url} ~= /re/i then reject(404) → Surge [Map Local] 空 404"""
     out = []
     for line in lines:
         m = re.search(r'~=\s*/(.+?)/[a-z]*\s+then\s+reject\((\d+)\)', line)
         if m:
             pat, code = m.groups()
-            if code == '404':
-                out.append('%s _ reject' % pat)
-            else:
-                header_rw.append('%s data-type=text data="" status-code=%s' % (pat, code))
+            # Loon 的 reject(404) 是「返回 404 响应」；Surge 的 reject 是「直接断连」。
+            # 断连会让 App 判定网络异常并重试或走后备广告素材，所以统一回空 404。
+            header_rw.append('%s data-type=text data="" status-code=%s' % (pat, code))
             continue
         print('WARN 未识别的 Rewrite：' + line, file=sys.stderr)
     return out

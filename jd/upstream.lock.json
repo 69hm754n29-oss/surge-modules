@@ -1,11 +1,11 @@
 {
   "upstream_url": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/JDPure.sgmodule",
-  "upstream_sha256": "528bcbb2533ae901dbf301b1694e86ab5bb34682e1fc9a0785624d0350e5fa5d",
+  "upstream_sha256": "833e68ac14ad41a94bd7a6c632c372ebe2f28d253aa8319927cdaec5cae30403",
   "patch_version": 1,
   "script_names": [
     "JDPure-Core",
     "JDPure-H5",
     "JDPure-Settings"
   ],
-  "output_sha256": "d045c47a358e9a9d5e4f7aff362dab51389f724835bf686cf50e300a9f2af18f"
+  "output_sha256": "aed9c142cc9a9d896ce7698063fa67416566726d374130f556e68b396cd1ed36"
 }

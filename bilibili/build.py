@@ -30,12 +30,15 @@ MY_SCRIPTS = [
 ]
 DROP_UPSTREAM_SCRIPTS = {'bilibili.skin'}  # 皮肤改用 ClydeTime，由 bili-skin 负责
 
-# 空降助手：去掉上游 9.17 版本门控（DmSegMobile 注入入口），让 >= 9.17 客户端也自动跳过
+# 空降助手：去掉上游 9.17 版本门控，让 >= 9.17 客户端也走 airborne 自动跳过
+# request：放开 DmSegMobile 注入入口；response：强制 isDanmakuAirborneEffective，
+# 使 ViewProgress 的 chronos 被改写为带「空指部已就位」自动 seekTo 逻辑的 chronos 包。
 UPSTREAM_REQUEST_JS = f'{RAW}/kokoryh/Sparkle/refs/heads/master/dist/bilibili.protobuf.request.js'
-# 只放开 DmSegMobile 的版本拦截，让 >=9.17 也走 airborne 弹幕注入；不强制 isDanmakuAirborneEffective，
-# 避免触发 chronos 资源改写（那会影响新版客户端的签名校验）。
+UPSTREAM_RESPONSE_JS = f'{RAW}/kokoryh/Sparkle/refs/heads/master/dist/bilibili.protobuf.response.js'
 GATE_OLD = 'n.state.isDanmakuAirborneEffective||K();'
 GATE_NEW = ''
+GATE_RESPONSE_OLD = 'n.state.biliVersion<917e5&&(n.state.isDanmakuAirborneEffective=!0)'
+GATE_RESPONSE_NEW = '(n.state.isDanmakuAirborneEffective=!0)'
 
 
 def get(url):
@@ -98,11 +101,17 @@ def main():
     # 下载上游请求脚本，去掉空降版本门控后托管到本仓库
     req_js = get(UPSTREAM_REQUEST_JS)
     if req_js.count(GATE_OLD) != 1:
-        sys.exit(f'空降版本门控匹配数={req_js.count(GATE_OLD)}，上游脚本已变化，中止，需人工检查')
+        sys.exit(f'空降 request 版本门控匹配数={req_js.count(GATE_OLD)}，上游脚本已变化，中止，需人工检查')
     req_js = req_js.replace(GATE_OLD, GATE_NEW)
     open(os.path.join(HERE, 'bilibili.protobuf.request.js'), 'w', encoding='utf-8').write(req_js)
+    resp_js = get(UPSTREAM_RESPONSE_JS)
+    if resp_js.count(GATE_RESPONSE_OLD) != 1:
+        sys.exit(f'空降 response 版本门控匹配数={resp_js.count(GATE_RESPONSE_OLD)}，上游脚本已变化，中止，需人工检查')
+    resp_js = resp_js.replace(GATE_RESPONSE_OLD, GATE_RESPONSE_NEW)
+    open(os.path.join(HERE, 'bilibili.protobuf.response.js'), 'w', encoding='utf-8').write(resp_js)
     for sec in secs:
-        secs[sec] = [l.replace(UPSTREAM_REQUEST_JS, MY + '/bilibili.protobuf.request.js') for l in secs[sec]]
+        secs[sec] = [l.replace(UPSTREAM_REQUEST_JS, MY + '/bilibili.protobuf.request.js')
+                      .replace(UPSTREAM_RESPONSE_JS, MY + '/bilibili.protobuf.response.js') for l in secs[sec]]
 
     # 上游新增参数自动并入
     up_args = re.search(r'^#!arguments=(.*)$', up['module'], re.M)
@@ -120,7 +129,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.auto.bsb2'
+    build = f'{stamp}.auto.bsb3'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})

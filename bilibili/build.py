@@ -30,6 +30,13 @@ MY_SCRIPTS = [
 ]
 DROP_UPSTREAM_SCRIPTS = {'bilibili.skin'}  # 皮肤改用 ClydeTime，由 bili-skin 负责
 
+# 空降助手：去掉上游 9.17 版本门控（DmSegMobile 注入入口），让 >= 9.17 客户端也自动跳过
+UPSTREAM_REQUEST_JS = f'{RAW}/kokoryh/Sparkle/refs/heads/master/dist/bilibili.protobuf.request.js'
+# 只放开 DmSegMobile 的版本拦截，让 >=9.17 也走 airborne 弹幕注入；不强制 isDanmakuAirborneEffective，
+# 避免触发 chronos 资源改写（那会影响新版客户端的签名校验）。
+GATE_OLD = 'n.state.isDanmakuAirborneEffective||K();'
+GATE_NEW = ''
+
 
 def get(url):
     req = urllib.request.Request(url, headers={'User-Agent': 'surge-modules-builder'})
@@ -88,6 +95,15 @@ def main():
         sys.exit('上游模块结构变化（缺少 [Script]/[MITM]），中止，需人工检查')
     check_airborne_args(secs['Script'])
 
+    # 下载上游请求脚本，去掉空降版本门控后托管到本仓库
+    req_js = get(UPSTREAM_REQUEST_JS)
+    if req_js.count(GATE_OLD) != 1:
+        sys.exit(f'空降版本门控匹配数={req_js.count(GATE_OLD)}，上游脚本已变化，中止，需人工检查')
+    req_js = req_js.replace(GATE_OLD, GATE_NEW)
+    open(os.path.join(HERE, 'bilibili.protobuf.request.js'), 'w', encoding='utf-8').write(req_js)
+    for sec in secs:
+        secs[sec] = [l.replace(UPSTREAM_REQUEST_JS, MY + '/bilibili.protobuf.request.js') for l in secs[sec]]
+
     # 上游新增参数自动并入
     up_args = re.search(r'^#!arguments=(.*)$', up['module'], re.M)
     names = [a for a, _ in MY_ARGS]
@@ -104,7 +120,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.auto.bsb1'
+    build = f'{stamp}.auto.bsb2'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})

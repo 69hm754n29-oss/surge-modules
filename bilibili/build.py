@@ -58,14 +58,17 @@ def sections(text):
 
 
 def strip_airborne_lines(lines):
-    """移除上游模块里的空降助手规则/参数/说明；本模块不再使用空降助手。"""
+    """移除上游模块里的空降助手专用规则，保留并清理共享的 protobuf 规则。"""
     out = []
     for line in lines:
-        if '{{{空降助手}}}' in line or '{{{空降助手域名}}}' in line or '{{{空降助手策略}}}' in line:
+        stripped = line.lstrip()
+        # 空降助手自己的命名脚本行是完整的空降功能，整行移除。
+        if stripped.startswith('{{{空降助手}}} =') or stripped.startswith('{{{空降助手域名}}}') or stripped.startswith('{{{空降助手策略}}}'):
             continue
-        if line.startswith('#!arguments=') or line.startswith('#!arguments-desc=') or 'bsbHost' in line or 'bsbPolicy' in line:
-            line = line.replace(',空降助手:"bilibili.airborne"', '').replace(',空降助手域名:"bsb.prts.cc"', '').replace(',空降助手策略:"DIRECT"', '')
-            line = line.replace('空降助手', '').replace('bsb.prts.cc', '').replace('bsb.mugendaimewtype.com', '')
+        # 共享的 protobuf 规则行删掉 bsb 参数后继续保留。
+        line = line.replace(',"bsb":"{{{空降助手}}}"', '')
+        line = line.replace(',空降助手:"bilibili.airborne"', '').replace(',空降助手域名:"bsb.prts.cc"', '').replace(',空降助手策略:"DIRECT"', '')
+        line = line.replace('bsbHost:"{{{空降助手域名}}}"', '').replace('bsbPolicy:"{{{空降助手策略}}}"', '')
         if '空降助手' in line or 'bsbHost' in line or 'bsbPolicy' in line or 'bilibili.airborne' in line:
             continue
         out.append(line)

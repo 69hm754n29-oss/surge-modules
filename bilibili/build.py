@@ -20,8 +20,8 @@ SRC = {
 # 你的参数（安装后无需重填；Surge 参数表里仍可改）
 MY_ARGS = [
     ('首页标签', '推荐|热门'), ('底部导航', '177|181'), ('动态最常访问', 'auto'), ('创作中心', '0'),
-    ('过滤置顶评论广告', '1'), ('优化评论区加载', 'bilibili.protobuf.request'), ('空降助手', 'bilibili.airborne'),
-    ('空降助手域名', 'bsb.prts.cc'), ('空降助手策略', 'DIRECT'), ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''),
+    ('过滤置顶评论广告', '1'), ('优化评论区加载', 'bilibili.protobuf.request'),
+    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''),
 ]
 MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}'
 MY_SCRIPTS = [
@@ -30,15 +30,9 @@ MY_SCRIPTS = [
 ]
 DROP_UPSTREAM_SCRIPTS = {'bilibili.skin'}  # 皮肤改用 ClydeTime，由 bili-skin 负责
 
-# 空降助手：去掉上游 9.17 版本门控，让 >= 9.17 客户端也走 airborne 自动跳过
-# request：放开 DmSegMobile 注入入口；response：强制 isDanmakuAirborneEffective，
-# 使 ViewProgress 的 chronos 被改写为带「空指部已就位」自动 seekTo 逻辑的 chronos 包。
+# 空降助手已从本模块移除；保留上游的 protobuf 请求/响应脚本用于评论区净化和 CDN 优化。
 UPSTREAM_REQUEST_JS = f'{RAW}/kokoryh/Sparkle/refs/heads/master/dist/bilibili.protobuf.request.js'
 UPSTREAM_RESPONSE_JS = f'{RAW}/kokoryh/Sparkle/refs/heads/master/dist/bilibili.protobuf.response.js'
-GATE_OLD = 'n.state.isDanmakuAirborneEffective||K();'
-GATE_NEW = ''
-GATE_RESPONSE_OLD = 'n.state.biliVersion<917e5&&(n.state.isDanmakuAirborneEffective=!0)'
-GATE_RESPONSE_NEW = '(n.state.isDanmakuAirborneEffective=!0)'
 
 
 def get(url):
@@ -62,26 +56,37 @@ def sections(text):
     return meta, secs, order
 
 
-def check_airborne_args(script_lines):
-    """保留空降助手的自定义主机和请求策略，不能静默使用脚本默认值。"""
-    entries = [line for line in script_lines
-               if line.partition('=')[0].strip() == '{{{空降助手}}}']
-    if len(entries) != 1:
-        sys.exit('空降助手脚本缺失或重复，中止，需人工检查')
 
-    line = entries[0]
-    field = re.search(r',\s*argument\s*=\s*"\s*', line)
-    if not field:
-        sys.exit('空降助手缺少 argument 参数，中止，需人工检查')
-    try:
-        args, end = json.JSONDecoder().raw_decode(line, field.end())
-    except json.JSONDecodeError:
-        sys.exit('空降助手 argument 不是有效的 JSON，中止，需人工检查')
-    if (not isinstance(args, dict) or not re.match(r'\s*"\s*(?:,|$)', line[end:])
-            or args.get('bsbHost') != '{{{空降助手域名}}}'
-            or args.get('bsbPolicy') != '{{{空降助手策略}}}'):
-        sys.exit('空降助手 bsbHost/bsbPolicy 参数绑定发生变化，中止，需人工检查')
+def strip_airborne_lines(lines):
+    """移除上游模块里的空降助手规则/参数/说明；本模块不再使用空降助手。"""
+    out = []
+    for line in lines:
+        if '{{{空降助手}}}' in line or '{{{空降助手域名}}}' in line or '{{{空降助手策略}}}' in line:
+            continue
+        if line.startswith('#!arguments=') or line.startswith('#!arguments-desc=') or 'bsbHost' in line or 'bsbPolicy' in line:
+            line = line.replace(',空降助手:"bilibili.airborne"', '').replace(',空降助手域名:"bsb.prts.cc"', '').replace(',空降助手策略:"DIRECT"', '')
+            line = line.replace('空降助手', '').replace('bsb.prts.cc', '').replace('bsb.mugendaimewtype.com', '')
+        if '空降助手' in line or 'bsbHost' in line or 'bsbPolicy' in line or 'bilibili.airborne' in line:
+            continue
+        out.append(line)
+    return out
 
+def strip_airborne_module_text(text):
+    # 参数表与说明中移除空降助手相关条目，避免未声明占位符导致构建失败。
+    text = text.replace('空降数据接入 BilibiliSponsorBlock/plugin（小电视空降助手），默认 bsb.prts.cc。', '')
+    text = text.replace('\\n空降助手项目：https://github.com/BilibiliSponsorBlock/plugin；空降助手域名只填主机名，默认 bsb.prts.cc，备用 bsb.mugendaimewtype.com，勿填旧 bsbsb.top。仅查询 sponsor 广告片段，保留原客户端兼容逻辑，不会把浏览器插件注入 App。', '')
+    # 参数表和上游说明中的空降条目按行/项过滤，兼容上游新增参数。
+    out = []
+    for line in text.splitlines():
+        if line.startswith('#!arguments='):
+            items = line[len('#!arguments='):].split(',')
+            line = '#!arguments=' + ','.join(x for x in items if not any(k in x for k in ('空降助手', 'bsb.prts.cc', '空降助手策略')))
+        elif line.startswith('#!arguments-desc='):
+            line = line.replace('\\n空降助手: 默认开启，配置为"#"时关闭', '')
+            line = line.replace('\\n空降助手策略: 默认直连，建议配置为代理策略', '')
+            line = line.replace('\\n空降助手项目：https://github.com/BilibiliSponsorBlock/plugin；空降助手域名只填主机名，默认 bsb.prts.cc，备用 bsb.mugendaimewtype.com，勿填旧 bsbsb.top。仅查询 sponsor 广告片段，保留原客户端兼容逻辑，不会把浏览器插件注入 App。', '')
+        out.append(line)
+    return '\n'.join(out)
 
 def js_literal(obj):
     s = json.dumps(obj, ensure_ascii=False)
@@ -93,23 +98,14 @@ def main():
     for k in ('kk', 'clyde'):
         if len(up[k]) < 5000:
             sys.exit(f'上游 {k} 内容异常（{len(up[k])} 字节），中止')
+    up['module'] = strip_airborne_module_text(up['module'])
     meta, secs, order = sections(up['module'])
     if 'Script' not in secs or 'MITM' not in secs:
         sys.exit('上游模块结构变化（缺少 [Script]/[MITM]），中止，需人工检查')
-    check_airborne_args(secs['Script'])
-
-    # 下载上游请求脚本，去掉空降版本门控后托管到本仓库
-    req_js = get(UPSTREAM_REQUEST_JS)
-    if req_js.count(GATE_OLD) != 1:
-        sys.exit(f'空降 request 版本门控匹配数={req_js.count(GATE_OLD)}，上游脚本已变化，中止，需人工检查')
-    req_js = req_js.replace(GATE_OLD, GATE_NEW)
-    open(os.path.join(HERE, 'bilibili.protobuf.request.js'), 'w', encoding='utf-8').write(req_js)
-    resp_js = get(UPSTREAM_RESPONSE_JS)
-    if resp_js.count(GATE_RESPONSE_OLD) != 1:
-        sys.exit(f'空降 response 版本门控匹配数={resp_js.count(GATE_RESPONSE_OLD)}，上游脚本已变化，中止，需人工检查')
-    resp_js = resp_js.replace(GATE_RESPONSE_OLD, GATE_RESPONSE_NEW)
-    open(os.path.join(HERE, 'bilibili.protobuf.response.js'), 'w', encoding='utf-8').write(resp_js)
+    # protobuf 请求/响应脚本已托管为本仓库的清理版（仅保留评论净化/CDN 等非空降功能），
+    # 不再覆盖为上游原文；上游若新增空降逻辑，本仓库文件保持不变。
     for sec in secs:
+        secs[sec] = strip_airborne_lines(secs[sec])
         secs[sec] = [l.replace(UPSTREAM_REQUEST_JS, MY + '/bilibili.protobuf.request.js')
                       .replace(UPSTREAM_RESPONSE_JS, MY + '/bilibili.protobuf.response.js') for l in secs[sec]]
 
@@ -121,15 +117,15 @@ def main():
         for item in up_args.group(1).split(','):
             n, _, v = item.partition(':')
             n = n.strip()
-            if n and n not in names:
+            if n and n not in names and not any(k in n or k in v for k in ('空降', 'bsb', 'airborne')):
                 args.append((n, v.strip().strip('"'))); names.append(n)
-    used = set(re.findall(r'\{\{\{(.+?)\}\}\}', up['module'] + MY_ARG))
+    used = set(re.findall(r'\{\{\{(.+?)\}\}\}', '\n'.join(l for sec in secs.values() for l in sec) + MY_ARG))
     missing = used - set(names)
     if missing:
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.auto.bsb3'
+    build = f'{stamp}.auto'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})
@@ -143,13 +139,13 @@ def main():
     up_desc_args = re.search(r'^#!arguments-desc=(.*)$', up['module'], re.M)
     lines = [
         '#!name=哔哩哔哩 · 增强 + 皮肤（自动更新）',
-        '#!desc=合并 kokoryh 增强与 ClydeTime 皮肤：去广告、评论区净化、首页标签与底栏可自选、我的页精简、皮肤与账户展示。空降数据接入 BilibiliSponsorBlock/plugin（小电视空降助手），默认 bsb.prts.cc。每天自动跟随上游重新生成。',
+        '#!desc=合并 kokoryh 增强与 ClydeTime 皮肤：去广告、评论区净化、首页标签与底栏可自选、我的页精简、皮肤与账户展示。每天自动跟随上游重新生成。',
         '#!author=Minis / kokoryh / ClydeTime',
         '#!category=Minis',
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n可选标签：40 推荐 / 41 热门 / 39 直播 / 3502 动画 / 3503 影视；底栏：177 首页 / 179 动态 / 181 我的 / 670 发布 / 3609 会员购。\\n自定义装扮：装扮套装 id 或名字，留空用自带皮肤。\\n空降助手项目：https://github.com/BilibiliSponsorBlock/plugin；空降助手域名只填主机名，默认 bsb.prts.cc，备用 bsb.mugendaimewtype.com，勿填旧 bsbsb.top。仅查询 sponsor 广告片段，保留原客户端兼容逻辑，不会把浏览器插件注入 App。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n可选标签：40 推荐 / 41 热门 / 39 直播 / 3502 动画 / 3503 影视；底栏：177 首页 / 179 动态 / 181 我的 / 670 发布 / 3609 会员购。\\n自定义装扮：装扮套装 id 或名字，留空用自带皮肤。\\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:

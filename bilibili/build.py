@@ -109,6 +109,7 @@ def main():
     # 不再覆盖为上游原文；上游若新增空降逻辑，本仓库文件保持不变。
     for sec in secs:
         secs[sec] = strip_airborne_lines(secs[sec])
+        secs[sec] = [l.replace('View|ViewProgress|RelatesFeed|AIRelateAsync', 'View|RelatesFeed|AIRelateAsync') for l in secs[sec]]
         secs[sec] = [l.replace(UPSTREAM_REQUEST_JS, MY + '/bilibili.protobuf.request.js')
                       .replace(UPSTREAM_RESPONSE_JS, MY + '/bilibili.protobuf.response.js') for l in secs[sec]]
 

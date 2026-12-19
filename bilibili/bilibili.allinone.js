@@ -1,5 +1,5 @@
 /* 哔哩哔哩本地独立增强/皮肤脚本：不再引用或动态执行任何上游增强/皮肤脚本。 */
-const BILI_BUILD = '2026-12-19.local';
+const BILI_BUILD = '2026-12-19.local.skinfix';
 const GARB_DB = null;  // 只有皮肤脚本里有数据，主脚本为 null
 const nativeReq = $request;
 const nativeResp = $response;

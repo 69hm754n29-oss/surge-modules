@@ -8,10 +8,11 @@ const GARB_DB = null;  // 只有皮肤脚本里有数据，主脚本为 null
 const nativeReq = $request;
 const nativeResp = $response;
 const nativeDone = $done;
-const nativeArgument = typeof $argument === 'string' ? $argument : '';
+const nativeArgument = typeof $argument === 'string' ? $argument : ($argument && typeof $argument === 'object' ? $argument : '');
 const log = console;
 
 function parseArgs(s) {
+  if (s && typeof s === 'object') { const o = {}; Object.keys(s).forEach(k => { o[k] = String(s[k]); }); return o; }
   const out = {};
   (s || '').split('&').forEach(pair => {
     const i = pair.indexOf('='); if (i < 0) return;

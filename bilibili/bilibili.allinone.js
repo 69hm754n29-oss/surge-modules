@@ -280,6 +280,7 @@ async function applyCustomGarb(r) {
 
 (async () => {
   const p = new URL(nativeReq.url).pathname;
+  const skinEnabled = !/^(0|false|off|no)$/i.test(String(opts['皮肤'] === undefined ? '1' : opts['皮肤']).trim());
   let r = Object.assign({}, nativeResp, { headers: Object.assign({}, nativeResp.headers) });
   let parsed;
   try { parsed = JSON.parse(r.body); } catch (_) { return nativeDone({}); }
@@ -301,8 +302,8 @@ async function applyCustomGarb(r) {
   const rawTab = parsed && parsed.data ? parsed.data.tab : null;      // 服务器原始 tab
   const rawBottom = parsed && parsed.data ? parsed.data.bottom : null;
   if (runKK) r = await stage('kk', kkArg, r);
-  if (runSkin) r = await stage('clyde', '', r);
-  if (/^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
+  if (runSkin && skinEnabled) r = await stage('clyde', '', r);
+  if (skinEnabled && /^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
   if (/^\/x\/resource\/show\/tab\/v2$/.test(p)) {
     r = fixNav(r, rawTab, rawBottom);
     try {
@@ -315,7 +316,7 @@ async function applyCustomGarb(r) {
   }
   if (/^\/x\/v2\/account\/mine(\/ipad)?$/.test(p)) r = trimMine(r, /\/ipad$/.test(p));
   if (/^\/x\/v2\/account\/mine(\/ipad)?$/.test(p)) { try { const m = (JSON.parse(r.body).data || {}).mid; if (m) $persistentStore.write(String(m), 'bili_my_mid'); } catch (_) {} }
-  if (/^\/x\/v2\/space$/.test(p)) r = applySpace(r);
+  if (skinEnabled && /^\/x\/v2\/space$/.test(p)) r = applySpace(r);
 
   log.log('[Bili ' + BILI_BUILD + '] ' + p + ' ' + [runKK && '净化', runSkin && '皮肤'].filter(Boolean).join(' → '));
   doneResponse(r);

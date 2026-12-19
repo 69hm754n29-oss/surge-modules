@@ -280,6 +280,8 @@ async function applyCustomGarb(r) {
 
 (async () => {
   const p = new URL(nativeReq.url).pathname;
+  const skinSwitch = String(opts['皮肤'] === undefined ? '1' : opts['皮肤']).trim();
+  if (/^(0|false|off|no)$/i.test(skinSwitch)) return nativeDone({});
   let r = Object.assign({}, nativeResp, { headers: Object.assign({}, nativeResp.headers) });
   let parsed;
   try { parsed = JSON.parse(r.body); } catch (_) { return nativeDone({}); }

@@ -1,5 +1,9 @@
-/* 哔哩哔哩本地独立增强/皮肤脚本：不再引用或动态执行任何上游增强/皮肤脚本。 */
+/* 哔哩哔哩：增强(kokoryh) + 皮肤(ClydeTime) 单入口合并
+ * 两个来源各自独立作用域、独立 $argument、独立 $done；只有这里调用一次原生 $done。
+ * 不含 Biliverse Enhanced：首页标签固定为「推荐 + 热门」。
+ */
 const BILI_BUILD = '/*__BILI_BUILD__*/';
+const BILI_SOURCES = /*__BILI_SOURCES__*/;
 const GARB_DB = null;  // 只有皮肤脚本里有数据，主脚本为 null
 const nativeReq = $request;
 const nativeResp = $response;
@@ -19,6 +23,23 @@ function parseArgs(s) {
 }
 const opts = parseArgs(nativeArgument);
 
+function stage(name, arg, input) {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = result => {
+      if (settled) return; settled = true;
+      if (!result || result.abort || result.response) return resolve(input);
+      resolve(Object.assign({}, input, result));
+    };
+    try {
+      const script = new Function('$request', '$response', '$argument', '$done', BILI_SOURCES[name]);
+      script(Object.assign({}, nativeReq, { headers: Object.assign({}, nativeReq.headers) }),
+        Object.assign({}, input, { headers: Object.assign({}, input.headers) }), arg, finish);
+    } catch (e) {
+      log.log('[Bili] ' + name + ' 跳过: ' + String(e)); finish({});
+    }
+  });
+}
 
 const parseIds = s => String(s || '')
   .replace(/["'\s]/g, '')
@@ -257,52 +278,6 @@ async function applyCustomGarb(r) {
   } catch (_) { return r; }
 }
 
-
-// 本地去广告处理：不引用任何第三方上游脚本，只修改必要字段。
-function filterFeed(r, story) {
-  try {
-    const root = JSON.parse(r.body); const d = root.data || {};
-    if (Array.isArray(d.items)) {
-      const storyBad = ['vertical_ad_av', 'vertical_ad_live', 'vertical_ad_picture'];
-      d.items = d.items.filter(a => {
-        if (!a || a.banner_item || a.ad_info) return false;
-        if (story) {
-          if (!a.card_goto || storyBad.includes(a.card_goto)) return false;
-          a.story_cart_icon = undefined; a.free_flow_toast = undefined; a.image_infos = undefined;
-          a.course_info = undefined; a.game_info = undefined;
-          return true;
-        }
-        return a.card_goto === 'av' && ['small_cover_v2', 'large_cover_single_v9', 'large_cover_v1'].includes(a.card_type);
-      });
-    }
-    root.data = d; return Object.assign({}, r, { body: JSON.stringify(root) });
-  } catch (_) { return r; }
-}
-function filterSplash(r) {
-  try {
-    const root = JSON.parse(r.body); const d = root.data || {};
-    ['account', 'event_list', 'preload', 'show'].forEach(k => { d[k] = undefined; });
-    d.max_time = 0; d.min_interval = 31536000; d.pull_interval = 31536000;
-    if (Array.isArray(d.list)) d.list.forEach(a => { if (a) { a.duration = 0; a.begin_time = 2524579200; a.end_time = 2524665599; a.enable_pre_download = false; } });
-    root.data = d; return Object.assign({}, r, { body: JSON.stringify(root) });
-  } catch (_) { return r; }
-}
-function filterLive(r) {
-  try {
-    const root = JSON.parse(r.body); const d = root.data || {};
-    if (Array.isArray(d.card_list)) d.card_list = d.card_list.filter(a => !['banner_v2', 'activity_card_v1'].includes(a && a.card_type));
-    if (d.big_card_info !== undefined) d.big_card_info = null;
-    if (d.show_reserve_status !== undefined) d.show_reserve_status = false;
-    if (d.reserve_info) d.reserve_info.show_reserve_status = false;
-    if (d.shopping_info) d.shopping_info.is_show = 0;
-    if (d.activity_banner_info) Object.keys(d.activity_banner_info).forEach(k => d.activity_banner_info[k] = null);
-    if (d.function_card) Object.keys(d.function_card).forEach(k => d.function_card[k] = null);
-    if (d.play_together_info !== undefined) d.play_together_info = undefined;
-    if (d.play_together_info_v2 !== undefined) d.play_together_info_v2 = undefined;
-    root.data = d; return Object.assign({}, r, { body: JSON.stringify(root) });
-  } catch (_) { return r; }
-}
-
 (async () => {
   const p = new URL(nativeReq.url).pathname;
   let r = Object.assign({}, nativeResp, { headers: Object.assign({}, nativeResp.headers) });
@@ -316,15 +291,17 @@ function filterLive(r) {
   if (statusKey) r.headers['bili-status-code'] = String(r.headers[statusKey]);
   else if (parsed && parsed.code === 0) r.headers['bili-status-code'] = '0';
 
-  const runKK = /^\/x\/(?:resource\/show\/tab\/v2|v2\/(?:account\/(?:mine(?:\/ipad)?|myinfo)|space|feed\/index(?:\/story)?|splash\/(?:show|event\/list2))|vip\/(?:web\/vip_center\/combine|price\/panel\/lexi|top_panel_info))$/.test(p);
-  const runLive = /^\/xlive\/(?:app-interface\/v2\/index\/feed|app-room\/v1\/index\/getInfoBy(?:Room|User))$/.test(p);
-  if (!runKK && !runLive) return nativeDone({});   // 不归本脚本管，零改动
+  const kkArg = JSON.stringify({ showCreatorHub: opts['创作中心'] === '1', logLevel: opts['日志等级'] || '4' });
+  const runKK = /^\/x\/(resource\/show\/tab\/v2|v2\/account\/(?:mine(?:\/ipad)?|myinfo))$/.test(p);
+  const runSkin = /^\/x\/resource\/show\/skin$/.test(p)
+    || /^\/x\/v2\/(account\/(myinfo|mine)|space)(\/|$)/.test(p)
+    || /^\/x\/vip\/(web\/vip_center\/combine|price\/panel\/lexi|top_panel_info)/.test(p);
+
+  if (!runKK && !runSkin) return nativeDone({});   // 不归本脚本管，零改动
   const rawTab = parsed && parsed.data ? parsed.data.tab : null;      // 服务器原始 tab
   const rawBottom = parsed && parsed.data ? parsed.data.bottom : null;
-  if (/^\/x\/v2\/feed\/index$/.test(p)) r = filterFeed(r, false);
-  if (/^\/x\/v2\/feed\/index\/story$/.test(p)) r = filterFeed(r, true);
-  if (/^\/x\/v2\/splash\/(?:show|event\/list2)$/.test(p)) r = filterSplash(r);
-  if (runLive) r = filterLive(r);
+  if (runKK) r = await stage('kk', kkArg, r);
+  if (runSkin) r = await stage('clyde', '', r);
   if (/^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
   if (/^\/x\/resource\/show\/tab\/v2$/.test(p)) {
     r = fixNav(r, rawTab, rawBottom);
@@ -340,6 +317,6 @@ function filterLive(r) {
   if (/^\/x\/v2\/account\/mine(\/ipad)?$/.test(p)) { try { const m = (JSON.parse(r.body).data || {}).mid; if (m) $persistentStore.write(String(m), 'bili_my_mid'); } catch (_) {} }
   if (/^\/x\/v2\/space$/.test(p)) r = applySpace(r);
 
-  log.log('[Bili ' + BILI_BUILD + '] ' + p + ' 本地净化');
+  log.log('[Bili ' + BILI_BUILD + '] ' + p + ' ' + [runKK && '净化', runSkin && '皮肤'].filter(Boolean).join(' → '));
   doneResponse(r);
 })().catch(e => { log.log('[Bili] 原样放行: ' + String(e)); nativeDone({}); });

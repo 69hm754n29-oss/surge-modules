@@ -21,9 +21,9 @@ SRC = {
 MY_ARGS = [
     ('首页标签', '推荐|热门'), ('底部导航', '177|181'), ('动态最常访问', 'auto'), ('创作中心', '0'),
     ('过滤置顶评论广告', '1'), ('优化评论区加载', 'bilibili.protobuf.request'),
-    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''),
+    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''), ('SESSDATA', ''),
 ]
-MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}'
+MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}&SESSDATA={{{SESSDATA}}}'
 MY_SCRIPTS = [
     'bili-merge-json = type=http-response,pattern=^https?:\\/\\/(?:app\\.bilibili\\.com\\/x\\/(?:resource\\/show\\/tab\\/v2|v2\\/(?:account\\/(?:mine(?:\\/ipad)?|myinfo)|space))|api\\.bilibili\\.com\\/x\\/vip\\/(?:web\\/vip_center\\/combine|price\\/panel\\/lexi|top_panel_info))(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.allinone.js,argument="' + MY_ARG + '"',
     'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js,argument="' + MY_ARG + '"',
@@ -157,7 +157,7 @@ def main():
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：填装扮套装 id 或名字用自定义皮肤，也支持已拥有的收藏集主题 id 或名字；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：填装扮套装 id 或名字用自定义皮肤，也支持收藏集主题 id（填 SESSDATA 后可查未拥有的主题）；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\nSESSDATA：B站网页版登录 Cookie 里的 SESSDATA 值，用于查询收藏集主题详情；留空只用 access_key 查已拥有资产。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:

@@ -148,10 +148,11 @@ const GARB_CACHE = 'bili_custom_garb_v4';  // v2 起缓存含空间头图
 const SKIN_KEYS = ['color_mode','color','color_second_page','side_bg_color','tail_color','tail_color_selected',
   'tail_icon_ani','tail_icon_ani_mode','head_myself_mp4_play','pub_btn_shade_color_top',
   'pub_btn_shade_color_bottom','pub_btn_plus_color','tail_icon_mode'];
-function httpJSON(url) {
+function httpJSON(url, extraHeaders) {
   return new Promise(resolve => {
     try {
-      $httpClient.get({ url, timeout: 5, headers: { 'User-Agent': 'Mozilla/5.0' } }, (err, resp, body) => {
+      const headers = Object.assign({ 'User-Agent': 'Mozilla/5.0' }, extraHeaders || {});
+      $httpClient.get({ url, timeout: 5, headers }, (err, resp, body) => {
         if (err) return resolve(null);
         try { resolve(JSON.parse(body)); } catch (_) { resolve(null); }
       });
@@ -166,6 +167,13 @@ function nativeAccessKey() {
   const m = /[?&]access_key=([^&#]+)/.exec(String(nativeReq.url || ''));
   if (!m) return '';
   try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+}
+function nativeCookie() {
+  const arg = String(opts['SESSDATA'] || '').trim();
+  if (arg) return 'SESSDATA=' + arg;
+  const h = nativeReq.headers || {};
+  const k = Object.keys(h).find(x => x.toLowerCase() === 'cookie');
+  return k ? String(h[k]) : '';
 }
 async function assetSkins() {                 // 已拥有的皮肤资产：收藏集主题不在商城套装接口里，只在这里
   const ak = nativeAccessKey();
@@ -197,6 +205,22 @@ async function assetGarb(token, cache) {
   if (!skin) return null;
   const out = { name: skin.name, suit: String(hit.suit_item_id || ''), skin, from: '收藏集资产' };
   cache[token] = out;
+  try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
+  return out;
+}
+async function themeDetail(id, cache) {         // 收藏集主题：只认 SESSDATA Cookie（access_key 会 -101）
+  const ck = nativeCookie();
+  if (!ck) return null;
+  const j = await httpJSON('https://api.bilibili.com/x/garb/skin?id=' + encodeURIComponent(id), { Cookie: ck });
+  const d = j && j.code === 0 && j.data;
+  if (!d || !d.package_url) return null;
+  const data = {};
+  SKIN_KEYS.forEach(k => { if (d.data && d.data[k] !== undefined) data[k] = d.data[k]; });
+  if (!data.tail_icon_mode) data.tail_icon_mode = 'img';
+  const out = { name: d.name || '', suit: String(id), from: '主题详情',
+    skin: { id: Number(d.id) || d.id, name: d.name || '', preview: d.preview || '',
+      ver: Number(d.ver) || d.ver, package_url: d.package_url, package_md5: d.package_md5 || '', data } };
+  cache[id] = out;
   try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
   return out;
 }
@@ -232,6 +256,10 @@ async function resolveGarb(token) {
   if (!d) {                                    // 商城套装查不到：再查已拥有的收藏集皮肤资产
     const a = await assetGarb(token, cache);
     if (a) return a;
+    if (/^\d+$/.test(token)) {                 // 还不是已拥有的：用 SESSDATA 查主题详情
+      const t = await themeDetail(token, cache);
+      if (t) return t;
+    }
     return null;
   }
   const out = { name: d.name, suit: String(d.item_id || '') };

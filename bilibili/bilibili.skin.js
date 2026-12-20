@@ -142,111 +142,71 @@ function doneResponse(output) {
   nativeDone(result);
 }
 
-// ===== 自定义装扮：只作用于 /x/resource/show/skin，留空则完全不介入 =====
+// ===== 自定义装扮：主题(自定义装扮)/加载动画/进度条 分开设置，留空则该项不介入 =====
 const GARB_API = 'https://api.bilibili.com/x/garb/v2/mall/';
-const GARB_CACHE = 'bili_custom_garb_v4';  // v2 起缓存含空间头图
+const GARB_CACHE = 'bili_custom_garb_v4';      // 主题解析缓存（含空间头图）
+const PART_CACHE = 'bili_custom_part_v1';      // 加载动画/进度条解析缓存
+const PLAY_ICON_STORE = 'bili_play_icon';      // 给 protobuf 响应脚本注入 View 用
 const SKIN_KEYS = ['color_mode','color','color_second_page','side_bg_color','tail_color','tail_color_selected',
   'tail_icon_ani','tail_icon_ani_mode','head_myself_mp4_play','pub_btn_shade_color_top',
   'pub_btn_shade_color_bottom','pub_btn_plus_color','tail_icon_mode'];
-function httpJSON(url, extraHeaders) {
+function httpJSON(url) {
   return new Promise(resolve => {
     try {
-      const headers = Object.assign({ 'User-Agent': 'Mozilla/5.0' }, extraHeaders || {});
-      $httpClient.get({ url, timeout: 5, headers }, (err, resp, body) => {
+      $httpClient.get({ url, timeout: 5, headers: { 'User-Agent': 'Mozilla/5.0' } }, (err, resp, body) => {
         if (err) return resolve(null);
         try { resolve(JSON.parse(body)); } catch (_) { resolve(null); }
       });
     } catch (_) { resolve(null); }
   });
 }
-async function garbDetail(id) {
+function readStore(key) {
+  try { return JSON.parse($persistentStore.read(key) || '{}') || {}; } catch (_) { return {}; }
+}
+function writeStore(key, obj) {
+  try { $persistentStore.write(JSON.stringify(obj), key); } catch (_) {}
+}
+async function garbDetail(id) {                 // 商城套装详情（含 suit_items）
   const j = await httpJSON(GARB_API + 'suit/detail?item_id=' + encodeURIComponent(id));
   return j && j.code === 0 && j.data && j.data.item_id ? j.data : null;
 }
-function nativeAccessKey() {
-  const m = /[?&]access_key=([^&#]+)/.exec(String(nativeReq.url || ''));
-  if (!m) return '';
-  try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
-}
-function nativeCookie() {
-  const arg = String(opts['SESSDATA'] || '').trim();
-  if (arg) return 'SESSDATA=' + arg;
-  let saved = '';
-  try { saved = String($persistentStore.read('bili_sessdata') || '').trim(); } catch (_) {}
-  if (saved) return 'SESSDATA=' + saved;
-  const h = nativeReq.headers || {};
-  const k = Object.keys(h).find(x => x.toLowerCase() === 'cookie');
-  return k ? String(h[k]) : '';
-}
-async function assetSkins() {                 // 已拥有的皮肤资产：收藏集主题不在商城套装接口里，只在这里
-  const ak = nativeAccessKey();
-  if (!ak) return null;
-  const list = [];
-  for (let pn = 1; pn <= 4; pn++) {
-    const j = await httpJSON('https://api.bilibili.com/x/garb/user/asset/list?part=skin&pn=' + pn + '&ps=50'
-      + '&access_key=' + encodeURIComponent(ak) + '&mobi_app=iphone&platform=ios&appkey=27eb53fc9058f8c3');
-    if (!j || j.code !== 0 || !j.data || !Array.isArray(j.data.list)) break;
-    j.data.list.forEach(x => { if (x && x.item) list.push(x.item); });
-    const total = (j.data.page && j.data.page.total) || list.length;
-    if (list.length >= total) break;
-  }
-  return list.length ? list : null;
-}
-function skinFromItem(it) {
-  const pr = it.properties || {}; if (!pr.package_url) return null;
-  const data = {};
-  SKIN_KEYS.forEach(k => { if (pr[k] !== undefined) data[k] = pr[k] === 'true' ? true : pr[k] === 'false' ? false : pr[k]; });
-  if (!data.tail_icon_mode) data.tail_icon_mode = 'img';
-  return { id: Number(it.item_id) || it.item_id, name: it.name || '', preview: pr.image_preview || pr.image_cover || '',
-    ver: Number(pr.ver) || pr.ver, package_url: pr.package_url, package_md5: pr.package_md5 || '', data };
-}
-async function ownedPart(part, suitId) {     // 已拥有的加载动画/进度条等部件（asset/list 带 access_key 可查）
-  const ak = nativeAccessKey();
-  if (!ak) return null;
-  const list = [];
-  for (let pn = 1; pn <= 4; pn++) {
-    const j = await httpJSON('https://api.bilibili.com/x/garb/user/asset/list?part=' + part + '&pn=' + pn + '&ps=50'
-      + '&access_key=' + encodeURIComponent(ak) + '&mobi_app=iphone&platform=ios&appkey=27eb53fc9058f8c3');
-    if (!j || j.code !== 0 || !j.data || !Array.isArray(j.data.list)) break;
-    j.data.list.forEach(x => { if (x && x.item) list.push(x.item); });
-    if (list.length >= ((j.data.page && j.data.page.total) || list.length)) break;
-  }
-  if (!list.length) return null;
-  const suit = String(suitId || '');
-  if (suit) return list.find(it => String(it.suit_item_id || '') === suit && it.properties) || null;
-  return list.find(it => it.properties) || null;
-}
-async function loadEquipFor(suitId) {        // 加载动画 → show/skin 的 load_equip
-  const it = await ownedPart('loading', suitId);
-  const pr = (it && it.properties) || {};
-  if (!pr.loading_url) return null;
-  return { id: Number(it.item_id) || it.item_id, name: it.name || '', ver: pr.ver || '', loading_url: pr.loading_url };
-}
-async function playIconFor(suitId) {         // 进度条 → 由 protobuf 脚本注入 View/View 的 view_base.config.player_icon
-  const it = await ownedPart('play_icon', suitId);
-  const pr = (it && it.properties) || {};
-  if (!pr.drag_left_png) return null;
-  return { id: Number(it.item_id) || it.item_id, drag_left_png: pr.drag_left_png, middle_png: pr.middle_png || pr.drag_left_png,
-    drag_right_png: pr.drag_right_png || pr.drag_left_png, ver: pr.ver || '' };
-}
-const PLAY_ICON_STORE = 'bili_play_icon';
-async function assetGarb(token, cache) {
-  const assets = await assetSkins();
-  if (!assets) return null;
-  const hit = assets.find(it => /^\d+$/.test(token) ? String(it.item_id) === token : String(it.name || '').includes(token));
-  const skin = hit && skinFromItem(hit);
-  if (!skin) return null;
-  const out = { name: skin.name, suit: String(hit.suit_item_id || ''), skin, from: '收藏集资产' };
-  cache[token] = out;
-  try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
-  return out;
-}
-async function partBenefit(id) {            // 部件详情（未拥有的收藏集部件也能取 properties）
+async function partBenefit(id) {                // 部件详情：主题/加载动画/进度条都走它，未拥有也返回 properties
   const j = await httpJSON('https://api.bilibili.com/x/garb/v2/user/suit/benefit?item_id=' + encodeURIComponent(id) + '&part=cards');
   const d = j && j.code === 0 && j.data;
   return d && d.properties ? d : null;
 }
-async function dlcParts(actId) {             // 收藏集 act_id → 同套装的加载动画/进度条/点赞（兑换串逐个查 part_id）
+function skinFromProps(id, name, pr) {
+  if (!pr || !pr.package_url) return null;
+  const data = {};
+  SKIN_KEYS.forEach(k => { if (pr[k] !== undefined) data[k] = pr[k] === 'true' ? true : pr[k] === 'false' ? false : pr[k]; });
+  if (!data.tail_icon_mode) data.tail_icon_mode = 'img';
+  return { id: Number(id) || id, name: name || '', preview: pr.image_preview || pr.image_cover || '',
+    ver: Number(pr.ver) || pr.ver, package_url: pr.package_url, package_md5: pr.package_md5 || '', data };
+}
+function loadingFromProps(id, name, pr) {
+  if (!pr || !pr.loading_url) return null;
+  return { id: Number(id) || id, name: name || '', ver: pr.ver || '', loading_url: pr.loading_url };
+}
+function playIconFromProps(id, pr) {
+  if (!pr || !pr.drag_left_png) return null;
+  return { id: Number(id) || id, drag_left_png: pr.drag_left_png, middle_png: pr.middle_png || pr.drag_left_png,
+    drag_right_png: pr.drag_right_png || pr.drag_left_png, ver: pr.ver || '' };
+}
+async function dlcThemes(actId) {                // 收藏集 act_id → 各卡池里可领的主题 id 列表
+  const out = [];
+  const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
+  const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
+  for (const l of lots.slice(0, 8)) {
+    const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
+    const cl = (h && h.code === 0 && h.data && h.data.collect_list) || [];
+    cl.forEach(c => {
+      if (c.redeem_item_type !== 5) return;
+      String(c.redeem_item_id || '').split('&').forEach(x => { if (/^\d+$/.test(x)) out.push({ id: x, name: c.redeem_item_name || '' }); });
+    });
+  }
+  return out;
+}
+async function dlcParts(actId) {                 // 收藏集 act_id → 同套装的加载动画/进度条（兑换串逐个查 part_id）
   const ids = new Set();
   const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
   const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
@@ -263,42 +223,14 @@ async function dlcParts(actId) {             // 收藏集 act_id → 同套装�
     const d = await partBenefit(id);
     if (!d) continue;
     const pr = d.properties || {};
-    if (d.part_id === 10 && pr.loading_url) out.load = { id: Number(id), name: d.name || '', ver: pr.ver || '', loading_url: pr.loading_url };
-    else if (d.part_id === 11 && pr.drag_left_png && pr.middle_png && pr.drag_right_png) out.playIcon = {
-      id: Number(id), drag_left_png: pr.drag_left_png, middle_png: pr.middle_png, drag_right_png: pr.drag_right_png, ver: pr.ver || '' };
-    else if (d.part_id === 3) out.thumbup = { id: Number(id), name: d.name || '', properties: pr };
+    if (d.part_id === 10 && !out.load) out.load = loadingFromProps(id, d.name, pr);
+    else if (d.part_id === 11 && !out.playIcon) out.playIcon = playIconFromProps(id, pr);
   }
   return out;
 }
-async function dlcThemes(actId) {              // 收藏集 act_id → 各卡池里可领的主题 id
-  const out = [];
-  const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
-  const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
-  for (const l of lots.slice(0, 8)) {
-    const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
-    const cl = (h && h.code === 0 && h.data && h.data.collect_list) || [];
-    cl.forEach(c => {
-      if (c.redeem_item_type !== 5) return;
-      String(c.redeem_item_id || '').split('&').forEach(x => { if (/^\d+$/.test(x)) out.push({ id: x, name: c.redeem_item_name || '' }); });
-    });
-  }
-  return out;
-}
-async function themeDetail(id, cache) {         // 收藏集主题：只认 SESSDATA Cookie（access_key 会 -101）
-  const ck = nativeCookie();
-  if (!ck) return null;
-  const j = await httpJSON('https://api.bilibili.com/x/garb/skin?id=' + encodeURIComponent(id), { Cookie: ck });
-  const d = j && j.code === 0 && j.data;
-  if (!d || !d.package_url) return null;
-  const data = {};
-  SKIN_KEYS.forEach(k => { if (d.data && d.data[k] !== undefined) data[k] = d.data[k]; });
-  if (!data.tail_icon_mode) data.tail_icon_mode = 'img';
-  const out = { name: d.name || '', suit: String(id), from: '主题详情',
-    skin: { id: Number(d.id) || d.id, name: d.name || '', preview: d.preview || '',
-      ver: Number(d.ver) || d.ver, package_url: d.package_url, package_md5: d.package_md5 || '', data } };
-  cache[id] = out;
-  try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
-  return out;
+function actFromBuyLink(b) {                     // benefit 主题的 buy_link 带 act_id
+  const m = /[?&]act_id=(\d+)/.exec(String((b && b.buy_link) || ''));
+  return m ? m[1] : '';
 }
 function lookupLocal(token) {
   if (!GARB_DB) return null;
@@ -315,87 +247,112 @@ function lookupLocal(token) {
   const space = GARB_DB.B && GARB_DB.B[key] ? GARB_DB.B[key] : null;
   return (skin || load) ? { name: name || (skin && skin.name) || token, suit: key, skin, load, space, from: '本地库' } : null;
 }
-async function resolveThemeByName(actId, want) {  // 收藏集 id + 主题名字：从该收藏集卡池里挑名字匹配的主题
-  let cache = {};
-  try { cache = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; } catch (_) {}
+function suitGarb(d) {
+  const out = { name: d.name, suit: String(d.item_id || ''), from: '商城套装' };
+  const si = d.suit_items || {};
+  const skinItem = d.part_id === 9 ? d : (si.skin && si.skin[0]);
+  if (skinItem) { const sk = skinFromProps(skinItem.item_id, skinItem.name, skinItem.properties); if (sk) out.skin = sk; }
+  const sb = si.space_bg && si.space_bg[0];
+  if (sb && sb.properties) out.space = spaceImg(sb.properties, sb.item_id);
+  return out.skin ? out : null;
+}
+async function resolveThemeByName(actId, want) {  // 收藏集 id + 主题名字
+  const cache = readStore(GARB_CACHE);
   const key = actId + ' ' + want;
-  if (cache[key]) { if (cache[key].skin) cache[key].suit = String(actId); return cache[key]; }
+  if (cache[key]) return cache[key];
   const list = await dlcThemes(actId);
   const hits = list.filter(x => (x.name || '').includes(want));
   for (const it of hits) {
-    const tt = await themeDetail(it.id, cache);
-    if (tt) { tt.suit = String(actId); cache[key] = tt; try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {} return tt; }
+    const bb = await partBenefit(it.id);
+    if (!bb || bb.part_id !== 9) continue;
+    const sk = skinFromProps(it.id, bb.name, bb.properties);
+    if (!sk) continue;
+    const out = { name: sk.name, suit: String(actId), skin: sk, from: '收藏集' };
+    cache[key] = out; writeStore(GARB_CACHE, cache);
+    return out;
   }
   return null;
 }
-async function resolveGarb(token) {
+async function resolveGarb(token) {              // 主题：套装 id/名字 · 收藏集主题 id · 收藏集 id · 收藏集id|主题名
   const raw = String(token || '').replace(/["']/g, '').trim();
-  const pair = /^(\d+)[\s,，|｜]+(.+)$/.exec(raw);   // 收藏集 id + 主题名字
+  const pair = /^(\d+)[\s,，|｜]+(.+)$/.exec(raw);
   if (pair) return resolveThemeByName(pair[1], pair[2].trim());
   token = raw.replace(/\s/g, '');
   if (!token) return null;
-  let cache = {};
-  try { cache = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; } catch (_) {}
-  if (cache[token]) {
-    const cached = cache[token];
-    if (cached.skin && cached.from === '主题详情' && String(cached.skin.id) !== token) { cached.suit = token; cached.act = token; cached.partsReady = false; }
-    return cached;
-  }
+  const cache = readStore(GARB_CACHE);
+  if (cache[token]) return cache[token];
   const local = lookupLocal(token);
   if (local) return local;
-  let d = /^\d+$/.test(token) ? await garbDetail(token) : null;
-  if (!d && !/^\d+$/.test(token)) {            // 按名字搜套装
-    const j = await httpJSON(GARB_API + 'home/search?pn=1&ps=20&key_word=' + encodeURIComponent(token));
-    const hit = j && j.data && (j.data.list || []).find(x => x.part_id === 6);
-    if (hit) d = await garbDetail(hit.item_id);
-  }
-  if (!d) {                                    // 商城套装查不到：再查已拥有的收藏集皮肤资产
-    const a = await assetGarb(token, cache);
-    if (a) return a;
-    if (/^\d+$/.test(token)) {                 // 还不是已拥有的：用 SESSDATA 查主题详情
-      const t = await themeDetail(token, cache);
-      if (t) return t;
-      const list = await dlcThemes(token);     // 也当成收藏集 id（act_id）：遍历卡池找主题
-      const owned = await assetSkins();
-      const ownedIds = (owned || []).map(x => String(x.item_id));
-      const ordered = list.slice().sort((a, b) => (ownedIds.includes(String(b.id)) ? 1 : 0) - (ownedIds.includes(String(a.id)) ? 1 : 0));
-      for (const it of ordered) {
-        const tt = await themeDetail(it.id, cache);
-        if (tt) { tt.suit = String(token); tt.act = String(token); cache[token] = tt; try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {} return tt; }
+  let out = null;
+  if (/^\d+$/.test(token)) {
+    const b = await partBenefit(token);
+    if (b && b.part_id === 9) {
+      const sk = skinFromProps(token, b.name, b.properties);
+      if (sk) out = { name: sk.name, suit: String(token), skin: sk, from: '主题详情' };
+    } else if (b && b.part_id === 6) {
+      const d = await garbDetail(b.item_id || token);
+      if (d) out = suitGarb(d);
+    }
+    if (!out) {
+      const list = await dlcThemes(token);
+      for (const it of list) {
+        const bb = await partBenefit(it.id);
+        if (!bb || bb.part_id !== 9) continue;
+        const sk = skinFromProps(it.id, bb.name, bb.properties);
+        if (sk) { out = { name: sk.name, suit: String(token), skin: sk, from: '收藏集' }; break; }
       }
     }
-    return null;
+  } else {
+    const j = await httpJSON(GARB_API + 'home/search?pn=1&ps=20&key_word=' + encodeURIComponent(token));
+    const hit = j && j.data && (j.data.list || []).find(x => x.part_id === 6);
+    if (hit) { const d = await garbDetail(hit.item_id); if (d) out = suitGarb(d); }
   }
-  const out = { name: d.name, suit: String(d.item_id || '') };
-  const pick = (part, fn) => {
-    if (d.part_id === part) return fn(d);
-    const arr = d.suit_items && d.suit_items[part === 9 ? 'skin' : 'loading'];
-    return arr && arr[0] ? fn(arr[0]) : null;
-  };
-  out.skin = pick(9, it => {
-    const pr = it.properties || {}; if (!pr.package_url) return null;
-    const data = {};
-    SKIN_KEYS.forEach(k => { if (pr[k] !== undefined) data[k] = pr[k] === 'true' ? true : pr[k] === 'false' ? false : pr[k]; });
-    return { id: it.item_id, name: it.name, preview: pr.image_preview || pr.image_cover || '',
-      ver: Number(pr.ver) || pr.ver, package_url: pr.package_url, package_md5: pr.package_md5 || '', data };
-  });
-  out.load = pick(10, it => {
-    const pr = it.properties || {}; if (!pr.loading_url) return null;
-    return { id: it.item_id, name: it.name, ver: pr.ver, loading_url: pr.loading_url };
-  });
-  const pitems = d.suit_items && d.suit_items.play_icon;
-  if (pitems && pitems[0]) {
-    const pr = pitems[0].properties || {};
-    if (pr.drag_left_png && pr.middle_png && pr.drag_right_png) out.playIcon = {
-      id: pitems[0].item_id, drag_left_png: pr.drag_left_png, middle_png: pr.middle_png, drag_right_png: pr.drag_right_png,
-      ver: pr.ver || ''
-    };
+  if (!out || !out.skin) return null;
+  cache[token] = out; writeStore(GARB_CACHE, cache);
+  return out;
+}
+async function resolveLoading(token) {           // 加载动画：部件 id · 主题 id · 收藏集 id · 套装 id/名字
+  token = String(token || '').replace(/["']/g, '').trim().replace(/\s/g, '');
+  if (!token) return null;
+  const cache = readStore(PART_CACHE);
+  if (cache['load:' + token]) return cache['load:' + token];
+  let out = null;
+  if (/^\d+$/.test(token)) {
+    const b = await partBenefit(token);
+    if (b) {
+      if (b.part_id === 10) out = loadingFromProps(token, b.name, b.properties);
+      else if (b.part_id === 6) { const it = b.suit_items && b.suit_items.loading && b.suit_items.loading[0]; if (it) out = loadingFromProps(it.item_id, it.name, it.properties); }
+      else if (b.part_id === 9) { const act = actFromBuyLink(b); if (act) out = (await dlcParts(act)).load || null; }
+    }
+    if (!out) out = (await dlcParts(token)).load || null;
+  } else {
+    const j = await httpJSON(GARB_API + 'home/search?pn=1&ps=20&key_word=' + encodeURIComponent(token));
+    const hit = j && j.data && (j.data.list || []).find(x => x.part_id === 6);
+    if (hit) { const b = await partBenefit(hit.item_id); const it = b && b.suit_items && b.suit_items.loading && b.suit_items.loading[0]; if (it) out = loadingFromProps(it.item_id, it.name, it.properties); }
   }
-  const sb = d.part_id === 6 && d.suit_items && d.suit_items.space_bg && d.suit_items.space_bg[0];
-  if (sb && sb.properties) out.space = spaceImg(sb.properties, sb.item_id);
-  if (!out.skin && !out.load) return null;
-  cache[token] = out;
-  try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
+  if (out) { cache['load:' + token] = out; writeStore(PART_CACHE, cache); }
+  return out;
+}
+async function resolvePlayIcon(token) {          // 进度条：部件 id · 主题 id · 收藏集 id · 套装 id/名字
+  token = String(token || '').replace(/["']/g, '').trim().replace(/\s/g, '');
+  if (!token) return null;
+  const cache = readStore(PART_CACHE);
+  if (cache['play:' + token]) return cache['play:' + token];
+  let out = null;
+  if (/^\d+$/.test(token)) {
+    const b = await partBenefit(token);
+    if (b) {
+      if (b.part_id === 11) out = playIconFromProps(token, b.properties);
+      else if (b.part_id === 6) { const it = b.suit_items && b.suit_items.play_icon && b.suit_items.play_icon[0]; if (it) out = playIconFromProps(it.item_id, it.properties); }
+      else if (b.part_id === 9) { const act = actFromBuyLink(b); if (act) out = (await dlcParts(act)).playIcon || null; }
+    }
+    if (!out) out = (await dlcParts(token)).playIcon || null;
+  } else {
+    const j = await httpJSON(GARB_API + 'home/search?pn=1&ps=20&key_word=' + encodeURIComponent(token));
+    const hit = j && j.data && (j.data.list || []).find(x => x.part_id === 6);
+    if (hit) { const b = await partBenefit(hit.item_id); const it = b && b.suit_items && b.suit_items.play_icon && b.suit_items.play_icon[0]; if (it) out = playIconFromProps(it.item_id, it.properties); }
+  }
+  if (out) { cache['play:' + token] = out; writeStore(PART_CACHE, cache); }
   return out;
 }
 const SPACE_STORE = 'bili_custom_space_v1';
@@ -446,43 +403,51 @@ function applySpace(r) {
   } catch (e) { log.log('[Bili] 空间背景跳过: ' + String(e)); return r; }
 }
 
+function normOpt(v) { return String(v === undefined ? '' : v).replace(/["']/g, '').trim(); }
+
 async function applyCustomGarb(r) {
-  const token = opts['自定义装扮'];
-  if (String(token || '').trim() === '0') { try { $persistentStore.write('null', PLAY_ICON_STORE); } catch (_) {} return r; }
-  if (!token || !String(token).replace(/["'\s]/g, '')) { try { $persistentStore.write('null', SPACE_STORE); $persistentStore.write('null', PLAY_ICON_STORE); } catch (_) {} log.log('[Bili] 自定义装扮: 未填写，用模块自带皮肤'); return r; }
-  const g = await resolveGarb(token);
-  if (!g) { try { $persistentStore.write('null', PLAY_ICON_STORE); } catch (_) {} log.log('[Bili] 自定义装扮未找到: ' + token + '，沿用模块自带皮肤'); return r; }
+  const themeTok = normOpt(opts['自定义装扮']);
+  const loadTok = normOpt(opts['加载动画']);
+  const playTok = normOpt(opts['进度条']);
   try {
-    if (!g.partsReady) {
-      if (g.skin && String(g.suit || '') === String(g.skin.id || '')) {
-        try { const owned = await assetSkins(); const si = (owned || []).find(it => String(it.item_id) === String(g.skin.id)); if (si && si.suit_item_id) g.suit = String(si.suit_item_id); } catch (_) {}
-      }
-      if (g.suit && !g.load) { try { const l = await loadEquipFor(g.suit); if (l) g.load = l; } catch (_) {} }
-      if (g.suit && !g.playIcon) { try { g.playIcon = await playIconFor(g.suit); } catch (_) {} }
-      if ((!g.load || !g.playIcon) && (g.from === '主题详情' || g.from === '收藏集资产')) {
-        const actId = g.act || (String(g.suit || '') === String((g.skin || {}).id || '') ? String(token).replace(/\s/g, '') : String(g.suit || ''));
-        if (/^\d+$/.test(actId)) {
-          try { const dp = await dlcParts(actId); if (!g.load && dp.load) g.load = dp.load; if (!g.playIcon && dp.playIcon) g.playIcon = dp.playIcon; if (dp.load || dp.playIcon) g.act = actId; } catch (_) {}
-        }
-      }
-      g.partsReady = true;
-      try { const c = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; c[token] = g; $persistentStore.write(JSON.stringify(c), GARB_CACHE); } catch (_) {}
-    }
-    const pi = g.playIcon || null;
-    try { $persistentStore.write(pi ? JSON.stringify(pi) : 'null', PLAY_ICON_STORE); } catch (_) {}
     const root = JSON.parse(r.body); root.data = root.data || {};
-    if (g.skin) root.data.user_equip = g.skin;
-    if (g.load) root.data.load_equip = g.load;
-    try { $persistentStore.write(JSON.stringify(g.space ? Object.assign({ name: g.name, suit: g.suit || '' }, g.space) : null), SPACE_STORE); } catch (_) {}
-    log.log('[Bili] 自定义装扮(' + (g.from || '官方接口') + '): ' + g.name + (g.skin ? ' 皮肤=' + g.skin.id : '') + (g.load ? ' 加载动画=' + g.load.id : '') + (pi ? ' 进度条=' + pi.id : ''));
+    // 加载动画：留空/0 不改；值 → 注入 load_equip
+    let load = null;
+    if (loadTok && loadTok !== '0') {
+      load = await resolveLoading(loadTok);
+      if (load) { root.data.load_equip = load; log.log('[Bili] 加载动画: ' + (load.name || '') + ' ' + load.id); }
+      else log.log('[Bili] 加载动画未找到: ' + loadTok);
+    }
+    // 进度条：写本地 store，由 protobuf 响应脚本改写 View 的 player_icon；留空/0 清掉
+    const pi = (playTok && playTok !== '0') ? await resolvePlayIcon(playTok) : null;
+    if (playTok && playTok !== '0') {
+      if (pi) log.log('[Bili] 进度条: ' + pi.id);
+      else log.log('[Bili] 进度条未找到: ' + playTok);
+    }
+    try { $persistentStore.write(pi ? JSON.stringify(pi) : 'null', PLAY_ICON_STORE); } catch (_) {}
+    // 主题：留空 = 用模块自带（ClydeTime/BoxJS）；0 = 不干预；值 → 注入 user_equip
+    if (themeTok && themeTok !== '0') {
+      const g = await resolveGarb(themeTok);
+      if (g && g.skin) {
+        root.data.user_equip = g.skin;
+        try { $persistentStore.write(JSON.stringify(g.space ? Object.assign({ name: g.name, suit: g.suit || '' }, g.space) : null), SPACE_STORE); } catch (_) {}
+        log.log('[Bili] 自定义装扮(' + (g.from || '') + '): ' + g.name + ' 皮肤=' + g.skin.id);
+      } else {
+        log.log('[Bili] 自定义装扮未找到: ' + themeTok);
+      }
+    } else if (!themeTok) {
+      try { $persistentStore.write('null', SPACE_STORE); } catch (_) {}
+      log.log('[Bili] 自定义装扮: 未填写，用模块自带皮肤');
+    }
     return Object.assign({}, r, { body: JSON.stringify(root) });
-  } catch (_) { return r; }
+  } catch (e) { log.log('[Bili] 装扮注入失败: ' + String(e)); return r; }
 }
 
 (async () => {
   const p = new URL(nativeReq.url).pathname;
-  const skinToken = String(opts['自定义装扮'] === undefined ? '' : opts['自定义装扮']).trim();
-  if (skinToken === '0') { try { $persistentStore.write('null', PLAY_ICON_STORE); } catch (_) {} return nativeDone({}); }
+  const skinToken = normOpt(opts['自定义装扮']);
+  const skinEnabled = skinToken !== '0';
+  const partsOn = !!(normOpt(opts['加载动画']) && normOpt(opts['加载动画']) !== '0') || !!(normOpt(opts['进度条']) && normOpt(opts['进度条']) !== '0');
   let r = Object.assign({}, nativeResp, { headers: Object.assign({}, nativeResp.headers) });
   let parsed;
   try { parsed = JSON.parse(r.body); } catch (_) { return nativeDone({}); }
@@ -504,8 +469,8 @@ async function applyCustomGarb(r) {
   const rawTab = parsed && parsed.data ? parsed.data.tab : null;      // 服务器原始 tab
   const rawBottom = parsed && parsed.data ? parsed.data.bottom : null;
   if (runKK) r = await stage('kk', kkArg, r);
-  if (runSkin) r = await stage('clyde', '', r);
-  if (/^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
+  if (runSkin && skinEnabled) r = await stage('clyde', '', r);
+  if ((skinEnabled || partsOn) && /^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
   if (/^\/x\/resource\/show\/tab\/v2$/.test(p)) {
     r = fixNav(r, rawTab, rawBottom);
     try {

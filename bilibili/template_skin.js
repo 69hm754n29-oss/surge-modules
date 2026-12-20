@@ -360,9 +360,7 @@ function nativeAccessKey() {
   if (!m) return '';
   try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
 }
-async function spaceFromCard(actId, want) {     // 收藏集卡片：取账号收藏集里的官方 entry（卡号/动画/标题图标），否则退回 card_list 卡面
-  const full = await ownedCardEntry(actId, want);
-  if (full) return { cardEntry: full, card: true, def: (full.item && full.item.cover) || '', long: (full.item && full.item.cover) || '', sid: String(full.item_id || (full.item || {}).item_id || ''), name: (full.title && full.title.title) || want, suit: String(actId) };
+async function spaceFromCard(actId, want) {     // 收藏集卡片：按卡名在该收藏集的卡池 card_list 里找 card_img
   const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
   const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
   for (const l of lots.slice(0, 8)) {
@@ -372,34 +370,6 @@ async function spaceFromCard(actId, want) {     // 收藏集卡片：取账号�
     if (hit && hit.card_img) return { def: hit.card_img, long: hit.card_img, sid: String(hit.card_type_id || ''), name: hit.card_name || want, suit: String(actId), card: true, width: 1242, height: 1863, location: '0-0-1079-1079' };
   }
   return null;
-}
-async function findCardTypeId(actId, want) {    // 卡名 → card_type_id（该收藏集卡池 card_list）
-  if (!actId || !want) return '';
-  const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
-  const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
-  for (const l of lots.slice(0, 8)) {
-    const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
-    const cl = (h && h.code === 0 && h.data && h.data.card_list) || [];
-    const c = cl.find(x => (x.card_name || '').includes(want));
-    if (c) return String(c.card_type_id || '');
-  }
-  return '';
-}
-async function ownedCardEntry(actId, want) {     // 账号收藏集里该卡的官方完整 entry（卡号/动画/配色/标题图标）
-  const ak = nativeAccessKey();
-  if (!ak) return null;
-  const mid = hdr('x-bili-mid') || $persistentStore.read('bili_my_mid') || '';
-  const q = 'access_key=' + encodeURIComponent(ak) + (mid ? '&mid=' + encodeURIComponent(mid) + '&vmid=' + encodeURIComponent(mid) : '') + '&mobi_app=iphone&platform=ios&build=92400100&appkey=27eb53fc9058f8c3';
-  const j = await httpJSON('https://api.bilibili.com/x/garb/right/collection/aggregation_info?' + q);
-  const res = (j && j.code === 0 && j.data && ((j.data.top || {}).result || []).concat((j.data.all || {}).result || [])) || [];
-  const same = res.filter(it => String(it.biz_id) === String(actId) && it.item && it.item.item_type === 2);
-  if (!same.length) return null;
-  const idWanted = want ? await findCardTypeId(actId, want) : '';
-  if (idWanted) {
-    const hit = same.find(it => String(it.item_id) === idWanted || String(it.item.item_id) === idWanted);
-    if (hit) return hit;
-  }
-  return same.find(it => ((it.item.card_extra || {}).card_number || 0) > 0) || null;
 }
 async function spaceFromCardName(want) {         // 只填卡名：在已拥有的收藏集卡片里按名字找
   const ak = nativeAccessKey();
@@ -470,7 +440,7 @@ function applySpace(r) {
     img.imgUrl = sp.def; img.night_imgurl = sp.def; img.has_garb = true;
     const sid = sp.sid || '0';
     const isCard = sp.card === true;   // 收藏集卡片在空间走 item_type=2 + animation，image 为 null
-    const entry = sp.cardEntry ? sp.cardEntry : {
+    const entry = {
       biz_type: isCard ? 2 : 1, biz_id: Number(sp.suit || sid) || 0, item_id: sid + '-0',
       item: {
         item_type: isCard ? 2 : 1, item_id: sid + '-0',

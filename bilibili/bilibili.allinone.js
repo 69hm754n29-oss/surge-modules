@@ -162,6 +162,44 @@ async function garbDetail(id) {
   const j = await httpJSON(GARB_API + 'suit/detail?item_id=' + encodeURIComponent(id));
   return j && j.code === 0 && j.data && j.data.item_id ? j.data : null;
 }
+function nativeAccessKey() {
+  const m = /[?&]access_key=([^&#]+)/.exec(String(nativeReq.url || ''));
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+}
+async function assetSkins() {                 // 已拥有的皮肤资产：收藏集主题不在商城套装接口里，只在这里
+  const ak = nativeAccessKey();
+  if (!ak) return null;
+  const list = [];
+  for (let pn = 1; pn <= 4; pn++) {
+    const j = await httpJSON('https://api.bilibili.com/x/garb/user/asset/list?part=skin&pn=' + pn + '&ps=50'
+      + '&access_key=' + encodeURIComponent(ak) + '&mobi_app=iphone&platform=ios&appkey=27eb53fc9058f8c3');
+    if (!j || j.code !== 0 || !j.data || !Array.isArray(j.data.list)) break;
+    j.data.list.forEach(x => { if (x && x.item) list.push(x.item); });
+    const total = (j.data.page && j.data.page.total) || list.length;
+    if (list.length >= total) break;
+  }
+  return list.length ? list : null;
+}
+function skinFromItem(it) {
+  const pr = it.properties || {}; if (!pr.package_url) return null;
+  const data = {};
+  SKIN_KEYS.forEach(k => { if (pr[k] !== undefined) data[k] = pr[k] === 'true' ? true : pr[k] === 'false' ? false : pr[k]; });
+  if (!data.tail_icon_mode) data.tail_icon_mode = 'img';
+  return { id: Number(it.item_id) || it.item_id, name: it.name || '', preview: pr.image_preview || pr.image_cover || '',
+    ver: Number(pr.ver) || pr.ver, package_url: pr.package_url, package_md5: pr.package_md5 || '', data };
+}
+async function assetGarb(token, cache) {
+  const assets = await assetSkins();
+  if (!assets) return null;
+  const hit = assets.find(it => /^\d+$/.test(token) ? String(it.item_id) === token : String(it.name || '').includes(token));
+  const skin = hit && skinFromItem(hit);
+  if (!skin) return null;
+  const out = { name: skin.name, suit: String(hit.suit_item_id || ''), skin, from: '收藏集资产' };
+  cache[token] = out;
+  try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
+  return out;
+}
 function lookupLocal(token) {
   if (!GARB_DB) return null;
   let key = GARB_DB.I[token] ? token : null;
@@ -191,7 +229,11 @@ async function resolveGarb(token) {
     const hit = j && j.data && (j.data.list || []).find(x => x.part_id === 6);
     if (hit) d = await garbDetail(hit.item_id);
   }
-  if (!d) return null;
+  if (!d) {                                    // 商城套装查不到：再查已拥有的收藏集皮肤资产
+    const a = await assetGarb(token, cache);
+    if (a) return a;
+    return null;
+  }
   const out = { name: d.name, suit: String(d.item_id || '') };
   const pick = (part, fn) => {
     if (d.part_id === part) return fn(d);

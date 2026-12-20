@@ -1,7 +1,9 @@
 #!/bin/sh
-# 依次重建所有跟随上游的模块
+# B 站使用版本化构建器：仅恢复 modular_vip_section 会员福利横幅。
 set -e
 cd "$(dirname "$0")"
-for m in bilibili damai danmu didi tieba umetrip youtube xhs; do
+echo '== bilibili (banner-v2)'; python3 bilibili/build_v2.py
+node bilibili/test_banner_v2.js
+for m in damai danmu didi tieba umetrip youtube xhs; do
   [ -f "$m/build.py" ] && { echo "== $m"; python3 "$m/build.py"; }
 done

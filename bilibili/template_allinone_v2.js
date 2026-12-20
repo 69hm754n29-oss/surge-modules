@@ -171,6 +171,9 @@ function nativeAccessKey() {
 function nativeCookie() {
   const arg = String(opts['SESSDATA'] || '').trim();
   if (arg) return 'SESSDATA=' + arg;
+  let saved = '';
+  try { saved = String($persistentStore.read('bili_sessdata') || '').trim(); } catch (_) {}
+  if (saved) return 'SESSDATA=' + saved;
   const h = nativeReq.headers || {};
   const k = Object.keys(h).find(x => x.toLowerCase() === 'cookie');
   return k ? String(h[k]) : '';
@@ -206,6 +209,20 @@ async function assetGarb(token, cache) {
   const out = { name: skin.name, suit: String(hit.suit_item_id || ''), skin, from: '收藏集资产' };
   cache[token] = out;
   try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
+  return out;
+}
+async function dlcThemes(actId) {              // 收藏集 act_id → 各卡池里可领的主题 id
+  const out = [];
+  const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
+  const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
+  for (const l of lots.slice(0, 8)) {
+    const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
+    const cl = (h && h.code === 0 && h.data && h.data.collect_list) || [];
+    cl.forEach(c => {
+      if (c.redeem_item_type !== 5) return;
+      String(c.redeem_item_id || '').split('&').forEach(x => { if (/^\d+$/.test(x)) out.push({ id: x, name: c.redeem_item_name || '' }); });
+    });
+  }
   return out;
 }
 async function themeDetail(id, cache) {         // 收藏集主题：只认 SESSDATA Cookie（access_key 会 -101）
@@ -259,6 +276,14 @@ async function resolveGarb(token) {
     if (/^\d+$/.test(token)) {                 // 还不是已拥有的：用 SESSDATA 查主题详情
       const t = await themeDetail(token, cache);
       if (t) return t;
+      const list = await dlcThemes(token);     // 也当成收藏集 id（act_id）：遍历卡池找主题
+      const owned = await assetSkins();
+      const ownedIds = (owned || []).map(x => String(x.item_id));
+      const ordered = list.slice().sort((a, b) => (ownedIds.includes(String(b.id)) ? 1 : 0) - (ownedIds.includes(String(a.id)) ? 1 : 0));
+      for (const it of ordered) {
+        const tt = await themeDetail(it.id, cache);
+        if (tt) { cache[token] = tt; try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {} return tt; }
+      }
     }
     return null;
   }

@@ -241,6 +241,35 @@ async function assetGarb(token, cache) {
   try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {}
   return out;
 }
+async function partBenefit(id) {            // 部件详情（未拥有的收藏集部件也能取 properties）
+  const j = await httpJSON('https://api.bilibili.com/x/garb/v2/user/suit/benefit?item_id=' + encodeURIComponent(id) + '&part=cards');
+  const d = j && j.code === 0 && j.data;
+  return d && d.properties ? d : null;
+}
+async function dlcParts(actId) {             // 收藏集 act_id → 同套装的加载动画/进度条/点赞（兑换串逐个查 part_id）
+  const ids = new Set();
+  const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
+  const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
+  for (const l of lots.slice(0, 8)) {
+    const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
+    const cl = (h && h.code === 0 && h.data && h.data.collect_list) || [];
+    cl.forEach(c => {
+      if (c.redeem_item_type !== 5 && !/主题/.test(c.redeem_item_type_name || '')) return;
+      String(c.redeem_item_id || '').split('&').forEach(x => { if (/^\d+$/.test(x)) ids.add(x); });
+    });
+  }
+  const out = {};
+  for (const id of ids) {
+    const d = await partBenefit(id);
+    if (!d) continue;
+    const pr = d.properties || {};
+    if (d.part_id === 10 && pr.loading_url) out.load = { id: Number(id), name: d.name || '', ver: pr.ver || '', loading_url: pr.loading_url };
+    else if (d.part_id === 11 && pr.drag_left_png && pr.middle_png && pr.drag_right_png) out.playIcon = {
+      id: Number(id), drag_left_png: pr.drag_left_png, middle_png: pr.middle_png, drag_right_png: pr.drag_right_png, ver: pr.ver || '' };
+    else if (d.part_id === 3) out.thumbup = { id: Number(id), name: d.name || '', properties: pr };
+  }
+  return out;
+}
 async function dlcThemes(actId) {              // 收藏集 act_id → 各卡池里可领的主题 id
   const out = [];
   const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
@@ -309,7 +338,7 @@ async function resolveGarb(token) {
   try { cache = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; } catch (_) {}
   if (cache[token]) {
     const cached = cache[token];
-    if (cached.skin && cached.from === '主题详情' && String(cached.skin.id) !== token) cached.suit = token;
+    if (cached.skin && cached.from === '主题详情' && String(cached.skin.id) !== token) { cached.suit = token; cached.act = token; cached.partsReady = false; }
     return cached;
   }
   const local = lookupLocal(token);
@@ -332,7 +361,7 @@ async function resolveGarb(token) {
       const ordered = list.slice().sort((a, b) => (ownedIds.includes(String(b.id)) ? 1 : 0) - (ownedIds.includes(String(a.id)) ? 1 : 0));
       for (const it of ordered) {
         const tt = await themeDetail(it.id, cache);
-        if (tt) { tt.suit = String(token); cache[token] = tt; try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {} return tt; }
+        if (tt) { tt.suit = String(token); tt.act = String(token); cache[token] = tt; try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {} return tt; }
       }
     }
     return null;
@@ -430,6 +459,12 @@ async function applyCustomGarb(r) {
       }
       if (g.suit && !g.load) { try { const l = await loadEquipFor(g.suit); if (l) g.load = l; } catch (_) {} }
       if (g.suit && !g.playIcon) { try { g.playIcon = await playIconFor(g.suit); } catch (_) {} }
+      if ((!g.load || !g.playIcon) && (g.from === '主题详情' || g.from === '收藏集资产')) {
+        const actId = g.act || (String(g.suit || '') === String((g.skin || {}).id || '') ? String(token).replace(/\s/g, '') : String(g.suit || ''));
+        if (/^\d+$/.test(actId)) {
+          try { const dp = await dlcParts(actId); if (!g.load && dp.load) g.load = dp.load; if (!g.playIcon && dp.playIcon) g.playIcon = dp.playIcon; if (dp.load || dp.playIcon) g.act = actId; } catch (_) {}
+        }
+      }
       g.partsReady = true;
       try { const c = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; c[token] = g; $persistentStore.write(JSON.stringify(c), GARB_CACHE); } catch (_) {}
     }

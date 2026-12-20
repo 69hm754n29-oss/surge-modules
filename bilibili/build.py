@@ -157,7 +157,7 @@ def main():
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：填装扮套装 id 或名字用自定义皮肤，也支持已拥有的收藏集主题 id 或名字；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：填装扮套装 id 或名字用自定义皮肤；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:

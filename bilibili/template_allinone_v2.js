@@ -355,6 +355,71 @@ async function resolvePlayIcon(token) {          // 进度条：部件 id · 主
   if (out) { cache['play:' + token] = out; writeStore(PART_CACHE, cache); }
   return out;
 }
+function nativeAccessKey() {
+  const m = /[?&]access_key=([^&#]+)/.exec(String(nativeReq.url || ''));
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+}
+async function spaceFromCard(actId, want) {     // 收藏集卡片：按卡名在该收藏集的卡池 card_list 里找 card_img
+  const b = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/act/basic/v2?act_id=' + encodeURIComponent(actId));
+  const lots = (b && b.code === 0 && b.data && b.data.lottery_list) || [];
+  for (const l of lots.slice(0, 8)) {
+    const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
+    const cl = (h && h.code === 0 && h.data && h.data.card_list) || [];
+    const hit = cl.find(c => (c.card_name || '').includes(want));
+    if (hit && hit.card_img) return { def: hit.card_img, long: hit.card_img, sid: String(hit.card_type_id || ''), name: hit.card_name || want, suit: String(actId) };
+  }
+  return null;
+}
+async function spaceFromCardName(want) {         // 只填卡名：在已拥有的收藏集卡片里按名字找
+  const ak = nativeAccessKey();
+  const mid = hdr('x-bili-mid') || $persistentStore.read('bili_my_mid') || '';
+  if (!ak || !mid) return null;
+  const q = 'access_key=' + encodeURIComponent(ak) + '&mid=' + encodeURIComponent(mid) + '&vmid=' + encodeURIComponent(mid) + '&mobi_app=iphone&platform=ios&build=92400100&appkey=27eb53fc9058f8c3';
+  const j = await httpJSON('https://api.bilibili.com/x/garb/right/collection/aggregation_info?' + q);
+  const res = (j && j.code === 0 && j.data && ((j.data.top || {}).result || []).concat((j.data.all || {}).result || [])) || [];
+  const acts = [];
+  res.forEach(it => { const ce = (it.item && it.item.card_extra) || {}; if (ce.card_number && it.biz_id && acts.indexOf(String(it.biz_id)) < 0) acts.push(String(it.biz_id)); });
+  for (const act of acts.slice(0, 6)) {
+    const sp = await spaceFromCard(act, want);
+    if (sp) return sp;
+  }
+  return null;
+}
+async function spaceFromSuitId(id) {             // 商城套装/主题 id → suit_items.space_bg
+  const b = await partBenefit(id);
+  if (!b) return null;
+  if (b.part_id === 6 || b.part_id === 9) {
+    const d = await garbDetail(b.item_id || id);
+    if (d) { const g = suitGarb(d); if (g && g.space) return Object.assign({ name: g.name, suit: g.suit || '' }, g.space); }
+  }
+  return null;
+}
+async function resolveSpace(token, themeTok) {  // 空间头图：主题/套装 id 或名字 · 收藏集id|卡名 · 卡名 · 图片 URL
+  token = String(token || '').replace(/["']/g, '').trim();
+  if (!token) return null;
+  if (token === '主题') {                       // 跟随「自定义装扮」解析出的主题自带空间头图
+    if (!themeTok) return null;
+    const g = await resolveGarb(themeTok);
+    return g && g.space ? Object.assign({ name: g.name, suit: g.suit || '' }, g.space) : null;
+  }
+  if (/^https?:\/\//i.test(token)) return { def: token, long: token, sid: '0', name: '自定义图片' };
+  const cache = readStore(PART_CACHE);
+  const ck = 'space:' + token;
+  if (cache[ck]) return cache[ck];
+  const pair = /^(\d+)[\s,，|｜]+(.+)$/.exec(token);
+  let out = null;
+  if (pair) out = await spaceFromCard(pair[1], pair[2].trim());
+  else if (/^\d+$/.test(token)) out = await spaceFromSuitId(token);
+  else {
+    const j = await httpJSON(GARB_API + 'home/search?pn=1&ps=20&key_word=' + encodeURIComponent(token));
+    const hit = j && j.data && (j.data.list || []).find(x => x.part_id === 6);
+    if (hit) out = await spaceFromSuitId(hit.item_id);
+    if (!out) out = await spaceFromCardName(token);
+  }
+  if (out) { cache[ck] = out; writeStore(PART_CACHE, cache); }
+  return out;
+}
 const SPACE_STORE = 'bili_custom_space_v1';
 function spaceImg(pr, sid) {
   const def = pr.image1_landscape || pr.image1_portrait || '';
@@ -367,6 +432,8 @@ function hdr(name) {
 }
 function applySpace(r) {
   try {
+    const spaceTok = normOpt(opts['空间头图']);
+    if (!spaceTok || spaceTok === '0') return r;   // 未设置：不覆盖 App 自己设的头图
     const root = JSON.parse(r.body); const d = root.data || {};
     const myMid = hdr('x-bili-mid') || $persistentStore.read('bili_my_mid') || '';
     const cardMid = String((d.card && d.card.mid) || '');
@@ -430,14 +497,23 @@ async function applyCustomGarb(r) {
       const g = await resolveGarb(themeTok);
       if (g && g.skin) {
         root.data.user_equip = g.skin;
-        try { $persistentStore.write(JSON.stringify(g.space ? Object.assign({ name: g.name, suit: g.suit || '' }, g.space) : null), SPACE_STORE); } catch (_) {}
         log.log('[Bili] 自定义装扮(' + (g.from || '') + '): ' + g.name + ' 皮肤=' + g.skin.id);
       } else {
         log.log('[Bili] 自定义装扮未找到: ' + themeTok);
       }
     } else if (!themeTok) {
-      try { $persistentStore.write('null', SPACE_STORE); } catch (_) {}
       log.log('[Bili] 自定义装扮: 未填写，用模块自带皮肤');
+    }
+    // 空间头图：留空/0 = 不覆盖（清掉脚本覆盖，保留 App 自己设的头图）；值 = 主题自带/其它主题/收藏集卡面/图片 URL
+    const spaceTok = normOpt(opts['空间头图']);
+    if (!spaceTok || spaceTok === '0') {
+      try { $persistentStore.write('null', SPACE_STORE); } catch (_) {}
+    } else {
+      let sp = null;
+      try { sp = await resolveSpace(spaceTok, (themeTok && themeTok !== '0') ? themeTok : ''); } catch (_) {}
+      try { $persistentStore.write(sp ? JSON.stringify(sp) : 'null', SPACE_STORE); } catch (_) {}
+      if (sp) log.log('[Bili] 空间头图: ' + (sp.name || ''));
+      else log.log('[Bili] 空间头图未找到: ' + spaceTok);
     }
     return Object.assign({}, r, { body: JSON.stringify(root) });
   } catch (e) { log.log('[Bili] 装扮注入失败: ' + String(e)); return r; }
@@ -447,6 +523,7 @@ async function applyCustomGarb(r) {
   const p = new URL(nativeReq.url).pathname;
   const skinEnabled = normOpt(opts['自定义装扮']) !== '0';
   const partsOn = !!(normOpt(opts['加载动画']) && normOpt(opts['加载动画']) !== '0') || !!(normOpt(opts['进度条']) && normOpt(opts['进度条']) !== '0');
+  const spaceOn = !!(normOpt(opts['空间头图']) && normOpt(opts['空间头图']) !== '0');
   let r = Object.assign({}, nativeResp, { headers: Object.assign({}, nativeResp.headers) });
   let parsed;
   try { parsed = JSON.parse(r.body); } catch (_) { return nativeDone({}); }
@@ -469,7 +546,7 @@ async function applyCustomGarb(r) {
   const rawBottom = parsed && parsed.data ? parsed.data.bottom : null;
   if (runKK) r = await stage('kk', kkArg, r);
   if (runSkin && skinEnabled) r = await stage('clyde', '', r);
-  if ((skinEnabled || partsOn) && /^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
+  if ((skinEnabled || partsOn || spaceOn) && /^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
   if (/^\/x\/resource\/show\/tab\/v2$/.test(p)) {
     r = fixNav(r, rawTab, rawBottom);
     try {
@@ -482,7 +559,7 @@ async function applyCustomGarb(r) {
   }
   if (/^\/x\/v2\/account\/mine(\/ipad)?$/.test(p)) r = trimMine(r, /\/ipad$/.test(p));
   if (/^\/x\/v2\/account\/mine(\/ipad)?$/.test(p)) { try { const m = (JSON.parse(r.body).data || {}).mid; if (m) $persistentStore.write(String(m), 'bili_my_mid'); } catch (_) {} }
-  if (skinEnabled && /^\/x\/v2\/space$/.test(p)) r = applySpace(r);
+  if ((skinEnabled || spaceOn) && /^\/x\/v2\/space$/.test(p)) r = applySpace(r);
 
   log.log('[Bili ' + BILI_BUILD + '] ' + p + ' ' + [runKK && '净化', runSkin && '皮肤'].filter(Boolean).join(' → '));
   doneResponse(r);

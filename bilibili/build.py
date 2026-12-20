@@ -21,9 +21,9 @@ SRC = {
 MY_ARGS = [
     ('首页标签', '推荐|热门'), ('底部导航', '177|181'), ('动态最常访问', 'auto'), ('创作中心', '0'),
     ('过滤置顶评论广告', '1'), ('优化评论区加载', 'bilibili.protobuf.request'),
-    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''), ('加载动画', ''), ('进度条', ''),
+    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''), ('加载动画', ''), ('进度条', ''), ('空间头图', ''),
 ]
-MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}&加载动画={{{加载动画}}}&进度条={{{进度条}}}'
+MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}&加载动画={{{加载动画}}}&进度条={{{进度条}}}&空间头图={{{空间头图}}}'
 MY_SCRIPTS = [
     'bili-merge-json = type=http-response,pattern=^https?:\\/\\/(?:app\\.bilibili\\.com\\/x\\/(?:resource\\/show\\/tab\\/v2|v2\\/(?:account\\/(?:mine(?:\\/ipad)?|myinfo)|space))|api\\.bilibili\\.com\\/x\\/vip\\/(?:web\\/vip_center\\/combine|price\\/panel\\/lexi|top_panel_info))(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.allinone.js,argument="' + MY_ARG + '"',
     'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js,argument="' + MY_ARG + '"',
@@ -157,7 +157,7 @@ def main():
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n空间头图：留空或 0 不改（不覆盖 App 里自己设的头图）；填 主题 = 跟随自定义装扮主题自带空间头图；填套装/主题 id 或名字 = 用那个主题的空间头图；填 收藏集id|卡名 或 卡名 = 用收藏集那张卡的卡面；填 http 开头的图片地址 = 直接用该图。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:

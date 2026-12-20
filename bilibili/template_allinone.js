@@ -404,9 +404,6 @@ async function resolveSpace(token, themeTok) {  // 空间头图：主题/套装 
     return g && g.space ? Object.assign({ name: g.name, suit: g.suit || '' }, g.space) : null;
   }
   if (/^https?:\/\//i.test(token)) return { def: token, long: token, sid: '0', name: '自定义图片' };
-  const cache = readStore(PART_CACHE);
-  const ck = 'space:' + token;
-  if (cache[ck]) return cache[ck];
   const pair = /^(\d+)[\s,，|｜]+(.+)$/.exec(token);
   let out = null;
   if (pair) out = await spaceFromCard(pair[1], pair[2].trim());
@@ -417,7 +414,6 @@ async function resolveSpace(token, themeTok) {  // 空间头图：主题/套装 
     if (hit) out = await spaceFromSuitId(hit.item_id);
     if (!out) out = await spaceFromCardName(token);
   }
-  if (out) { cache[ck] = out; writeStore(PART_CACHE, cache); }
   return out;
 }
 const SPACE_STORE = 'bili_custom_space_v1';

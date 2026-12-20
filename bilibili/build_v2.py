@@ -110,10 +110,11 @@ def main():
         if len(up[k]) < 5000:
             sys.exit(f'上游 {k} 内容异常（{len(up[k])} 字节），中止')
     # v2: keep the observed modular member-benefit banner; guard against upstream drift.
-    kk_delete = 'r.modular_vip_section=void 0'
-    if up['kk'].count(kk_delete) != 1:
-        sys.exit(f'上游会员区块清理语句变化，预期 1 处，实际 {up["kk"].count(kk_delete)} 处；停止构建')
-    up['kk'] = up['kk'].replace(kk_delete, '')
+    kk_delete = ',r.modular_vip_section=void 0'
+    if up['kk'].count(kk_delete) == 1:
+        up['kk'] = up['kk'].replace(kk_delete, '')   # 删除时连同前面的逗号一起删，避免留下 ,, 导致整段脚本 SyntaxError
+    elif up['kk'].count('r.modular_vip_section=void 0') != 0:
+        sys.exit('上游会员区块清理语句变化，需人工检查')
     up['module'] = strip_airborne_module_text(up['module'])
     meta, secs, order = sections(up['module'])
     if 'Script' not in secs or 'MITM' not in secs:

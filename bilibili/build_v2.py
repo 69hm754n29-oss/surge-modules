@@ -163,7 +163,7 @@ def main():
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：填装扮套装 id 或名字用自定义皮肤；也支持收藏集主题 id 或收藏集 id（自动从卡池找主题）；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\nSESSDATA：一般不用填，脚本会自动从带 Cookie 的请求里保存；想手动指定可填网页版 Cookie 的 SESSDATA 值。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：填装扮套装 id 或名字用自定义皮肤；也支持收藏集主题 id，或「收藏集 id|主题名」例如 113552|闪耀（竖线或空格分隔）；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\nSESSDATA：一般不用填，脚本会自动从带 Cookie 的请求里保存；想手动指定可填网页版 Cookie 的 SESSDATA 值。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:

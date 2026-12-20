@@ -256,8 +256,24 @@ function lookupLocal(token) {
   const space = GARB_DB.B && GARB_DB.B[key] ? GARB_DB.B[key] : null;
   return (skin || load) ? { name: name || (skin && skin.name) || token, suit: key, skin, load, space, from: '本地库' } : null;
 }
+async function resolveThemeByName(actId, want) {  // 收藏集 id + 主题名字：从该收藏集卡池里挑名字匹配的主题
+  let cache = {};
+  try { cache = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; } catch (_) {}
+  const key = actId + ' ' + want;
+  if (cache[key]) return cache[key];
+  const list = await dlcThemes(actId);
+  const hits = list.filter(x => (x.name || '').includes(want));
+  for (const it of hits) {
+    const tt = await themeDetail(it.id, cache);
+    if (tt) { cache[key] = tt; try { $persistentStore.write(JSON.stringify(cache), GARB_CACHE); } catch (_) {} return tt; }
+  }
+  return null;
+}
 async function resolveGarb(token) {
-  token = String(token || '').replace(/["'\s]/g, '');
+  const raw = String(token || '').replace(/["']/g, '').trim();
+  const pair = /^(\d+)[\s,，|｜]+(.+)$/.exec(raw);   // 收藏集 id + 主题名字
+  if (pair) return resolveThemeByName(pair[1], pair[2].trim());
+  token = raw.replace(/\s/g, '');
   if (!token) return null;
   let cache = {};
   try { cache = JSON.parse($persistentStore.read(GARB_CACHE) || '{}') || {}; } catch (_) {}

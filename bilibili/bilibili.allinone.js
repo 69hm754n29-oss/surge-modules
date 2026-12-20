@@ -367,12 +367,7 @@ async function spaceFromCard(actId, want) {     // 收藏集卡片：按卡名�
     const h = await httpJSON('https://api.bilibili.com/x/vas/dlc_act/lottery/home_detail/v2?act_id=' + encodeURIComponent(actId) + '&lottery_id=' + l.lottery_id);
     const cl = (h && h.code === 0 && h.data && h.data.card_list) || [];
     const hit = cl.find(c => (c.card_name || '').includes(want));
-    if (hit && hit.card_img) {
-      // 卡面是 1242x1863 竖图，空间顶图只显示上部：用 CDN 顶部裁切(2c) 做 default，长图+location 也按顶部方形
-      const top = hit.card_img + (hit.card_img.indexOf('@') < 0 ? '@1242w_1242h_2c.jpg' : '');
-      return { def: top, long: hit.card_img, sid: String(hit.card_type_id || ''), name: hit.card_name || want, suit: String(actId),
-        width: 1242, height: 1863, shape: 0, location: '0-0-1242-1242' };
-    }
+    if (hit && hit.card_img) return { def: hit.card_img, long: hit.card_img, sid: String(hit.card_type_id || ''), name: hit.card_name || want, suit: String(actId), card: true, width: 1242, height: 1863, location: '0-0-1079-1079' };
   }
   return null;
 }
@@ -448,16 +443,23 @@ function applySpace(r) {
     const img = d.images = Object.assign({}, d.images);
     img.imgUrl = sp.def; img.night_imgurl = sp.def; img.has_garb = true;
     const sid = sp.sid || '0';
+    const isCard = sp.card === true;   // 收藏集卡片在空间走 item_type=2 + animation，image 为 null
     const entry = {
-      biz_type: 1, biz_id: Number(sp.suit || sid) || 0, item_id: sid + '-0',
+      biz_type: isCard ? 2 : 1, biz_id: Number(sp.suit || sid) || 0, item_id: sid + '-0',
       item: {
-        item_type: 1, item_id: sid + '-0',
-        image: { default_image: sp.def, long_image: sp.long || sp.def, shape_type: sp.shape !== undefined ? sp.shape : 1, gyroscope: null,
-          width: sp.width || 1242, height: sp.height || 1988, scaling_factor: 0, location: sp.location || '' },
-        animation: null, music_album: null,
+        item_type: isCard ? 2 : 1, item_id: sid + '-0',
+        image: isCard ? null : { default_image: sp.def, long_image: sp.long || sp.def, shape_type: 1, gyroscope: null,
+          width: 1242, height: 1988, scaling_factor: 0, location: '' },
+        animation: isCard ? { is_silence: true, animation_video_urls: [], animation_backup_image: sp.def, animation_first_frame: sp.def,
+          width: sp.width || 1242, height: sp.height || 1863, duration: 0, loop_mode: '', trial_duration: 0, show_subtitles: false,
+          subtitle_url: '', show_progress_bar: false, scaling_factor: 0, location: sp.location || '0-0-1079-1079', compressed_w_h: '' } : null,
+        music_album: null,
         extra: { show_in_collection: true, show_in_space: true, unusable_reason: '', space_expire_time: 0 },
-        garb_extra: { space_item_id: Number(sid) || 0, space_item_index: 0 },
-        card_extra: null, additional_animation: null, cover: sp.long || sp.def, item_sub_type: 0, render_type: 0
+        garb_extra: isCard ? null : { space_item_id: Number(sid) || 0, space_item_index: 0 },
+        card_extra: null, additional_animation: isCard ? { is_silence: true, animation_video_urls: [], animation_backup_image: sp.def, animation_first_frame: sp.def,
+          width: 0, height: 0, duration: 0, loop_mode: '', trial_duration: 0, show_subtitles: false, subtitle_url: '', show_progress_bar: false,
+          scaling_factor: 0, location: sp.location || '0-0-1079-1079', compressed_w_h: '' } : null,
+        cover: isCard ? sp.def : (sp.long || sp.def), item_sub_type: 0, render_type: 0
       },
       title: { title: sp.name || '', title_color: '', title_background_url: '', title_icon: '', sub_title: '',
         sub_title_background_color: '', sub_title_color_format: null },

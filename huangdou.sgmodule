@@ -4,8 +4,8 @@
 #!homepage=https://huangdouduanju.pages.dev
 #!category=18+
 #!date=2026-12-21
-#!arguments=日志级别:info, 解析站Token:@Lxdr91, 解析站地址:https://lxtx.us.ci/hdvip-Lxtx, 额外域名:
-#!arguments-desc=日志级别: off / error / warn / info(默认) / debug / all；解析站Token: 自建解析站 x-pass-token（填 off 关闭解析站）；解析站地址: 解析站 base（不含 /play）；额外域名: 自己追加的短剧域名，英文逗号分隔，支持 *.example.com 通配（例：new1.cc, *.new2.top），留空则只用上游域名
+#!arguments=日志级别:info, 解析站Token:@Lxdr91, 解析站地址:https://lxtx.us.ci/hdvip-Lxtx, 额外域名:hd-extra.invalid
+#!arguments-desc=日志级别: off / error / warn / info(默认) / debug / all；解析站Token: 自建解析站 x-pass-token（填 off 关闭解析站）；解析站地址: 解析站 base（不含 /play）；额外域名: 自己追加的短剧域名，英文逗号分隔，支持 *.example.com 通配（例：new1.cc, *.new2.top）；默认 hd-extra.invalid 是占位符（.invalid 永不匹配真实域名），直接改成你的域名即可
 
 [Script]
 黄豆短剧请求 = type=http-request, pattern="^https?:\/\/(cocoaview\.cc|yqvfcdnx\.cc|xqd6eax7z\.cc|qzvf929zt\.cc|hj4dt7g3\.cc|euf856ycnq\.cc|fcfmwa53zt\.cc|nq9p24s9\.cc|d3fb8wntg6\.cc|j5sfdmm4\.cc|c4d5heq9z4\.cc|oizllcyh\.cc|wutgpzuv\.cc|kkdrep8cb2\.cc|pmihlvee\.cc|hooqkujp\.cc|iwgsqufx\.cc|eyeonneb\.cc|hdmgdj\.com|sxqirtho\.top|qicuknlj\.top|ferncider\.cc|hvthtcpa\.top|onyxripple\.cc|vivifable\.top|kucvcxrv\.cc|larkgarden\.top|niniharbor\.top|larksummit\.icu|lzlukvca\.cc)\/api\/(drama\/play|up\/episodePreview|up\/unlock|up\/access|up\/subscribe)", requires-body=1, binary-body-mode=1, max-size=-1, timeout=30, script-path=https://huangdouduanju.pages.dev/dist/huangdou.js, argument=logLevel={{{日志级别}}}&parseToken={{{解析站Token}}}&parseBase={{{解析站地址}}}

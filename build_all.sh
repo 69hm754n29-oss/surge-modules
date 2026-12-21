@@ -7,4 +7,4 @@ node bilibili/test_banner_v2.js
 for m in damai danmu didi tieba umetrip youtube xhs; do
   [ -f "$m/build.py" ] && { echo "== $m"; python3 "$m/build.py"; }
 done
-[ -f huangdou/build_v5.py ] && { echo "== huangdou"; python3 huangdou/build_v5.py; }
+[ -f huangdou/build_v7.py ] && { echo "== huangdou"; python3 huangdou/build_v7.py; }

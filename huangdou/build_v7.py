@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""黄豆短剧 VIP 解锁（跟随上游）→ 增加「额外域名」参数的自用版模块（v5，最终）。
+"""黄豆短剧 VIP 解锁（跟随上游）→ 增加「额外域名」参数的自用版模块（v7：默认值改为占位哨兵 hd-extra.invalid，避免空参数在 hostname 行尾留下悬空逗号/未替换占位符）。
 
 上游：https://huangdouduanju.pages.dev/modules/huangdou.sgmodule
 做法：上游的两条脚本行原封不动，另加两条同脚本的「额外域名」规则，主机部分放开为任意主机。
@@ -22,9 +22,10 @@ from _common import get, write_lock
 OUT = os.path.normpath(os.path.join(HERE, '..', 'huangdou.sgmodule'))
 UP = 'https://huangdouduanju.pages.dev/modules/huangdou.sgmodule'
 ARG = '额外域名'
+DEFAULT = 'hd-extra.invalid'
 PH = '{{{%s}}}' % ARG
-DESC_ADD = ('；额外域名: 自己追加的短剧域名，英文逗号分隔，支持 *.example.com 通配（例：new1.cc, *.new2.top），'
-            '留空则只用上游域名')
+DESC_ADD = ('；额外域名: 自己追加的短剧域名，英文逗号分隔，支持 *.example.com 通配（例：new1.cc, *.new2.top）；' +
+            '默认 hd-extra.invalid 是占位符（.invalid 永不匹配真实域名），直接改成你的域名即可')
 
 
 def handler_paths(js):
@@ -78,7 +79,7 @@ def main():
         s = line.strip()
         if s.startswith('#!arguments='):
             if not added_arg:
-                line = line.rstrip() + ', ' + ARG + ':'
+                line = line.rstrip() + ', ' + ARG + ':' + DEFAULT
                 added_arg = True
             out.append(line); continue
         if s.startswith('#!arguments-desc='):

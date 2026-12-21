@@ -17,3 +17,4 @@
 | AnyRouter 兼容 | `anyrouter/anyrouter.sgmodule` | 本地，无上游 |
 
 本地重建：`sh build_all.sh`（需要 python3 和 node）。
+| 黄豆短剧 VIP 解锁（可加自定义域名） | `huangdou.sgmodule` | huangdouduanju.pages.dev 官方模块 |

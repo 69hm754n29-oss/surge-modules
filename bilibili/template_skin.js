@@ -150,7 +150,15 @@ const PLAY_ICON_STORE = 'bili_play_icon';      // 给 protobuf 响应脚本注�
 const SKIN_KEYS = ['color_mode','color','color_second_page','side_bg_color','tail_color','tail_color_selected',
   'tail_icon_ani','tail_icon_ani_mode','head_myself_mp4_play','pub_btn_shade_color_top',
   'pub_btn_shade_color_bottom','pub_btn_plus_color','tail_icon_mode'];
+// 同次启动中，点赞、加载、进度条和主题共享公开目录请求。只保留本次脚本的 Promise。
+const likePublicGets = new Map();
 function httpJSON(url) {
+  if (!normOpt(opts['点赞特效']) || normOpt(opts['点赞特效']) === '0' ||
+      !/^https:\/\/api\.bilibili\.com\/x\/(?:garb\/v2\/(?:mall\/(?:suit\/detail|home\/search)|user\/suit\/benefit)|vas\/dlc_act\/(?:act\/basic|lottery\/home_detail)\/v2)\?/.test(url)) return garbGetJSON(url);
+  if (!likePublicGets.has(url)) likePublicGets.set(url, garbGetJSON(url));
+  return likePublicGets.get(url);
+}
+function garbGetJSON(url) {
   return new Promise(resolve => {
     try {
       $httpClient.get({ url, timeout: 5, headers: { 'User-Agent': 'Mozilla/5.0' } }, (err, resp, body) => {
@@ -475,6 +483,95 @@ function applySpace(r) {
 
 function normOpt(v) { return String(v === undefined ? '' : v).replace(/["']/g, '').trim(); }
 
+// 点赞只读公开装扮目录；缓存资源地址，不改账号的装扮状态或点赞状态。
+const LIKE_STORE = 'bili_like_v1';
+function asLike(it) {
+  const p = it && it.properties;
+  if (!p || !Number.isSafeInteger(+it.item_id) || +it.item_id < 1) return null;
+  const media = v => {
+    const u = String(v || '').replace(/^http:\/\//, 'https://').replace(/^\/\//, 'https://');
+    return /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u) ? u : '';
+  };
+  const cut = media(p.image_ani_cut), full = media(p.image_ani);
+  return cut || full ? {id: +it.item_id, video: cut || full, dynamic: full || cut} : null;
+}
+function suitLike(d, wanted) {
+  if (!d) return null;
+  if (+d.part_id === 3) return asLike(d);
+  const items = d.suit_items && d.suit_items.thumbup;
+  if (!Array.isArray(items)) return null;
+  const exact = items.find(x => x && String(x.item_id) === String(wanted));
+  return asLike(exact || items[0]);
+}
+async function collectionLike(act, name, member, deadline) {
+  const base = 'https://api.bilibili.com/x/vas/dlc_act/';
+  const b = await httpJSON(base + 'act/basic/v2?act_id=' + act);
+  const lots = b && b.code === 0 && b.data && b.data.lottery_list;
+  if (!Array.isArray(lots)) return null;
+  for (const pool of lots.slice(0, 8)) {
+    if (Date.now() > deadline || !/^\d+$/.test(pool.lottery_id)) return null;
+    const h = await httpJSON(base + 'lottery/home_detail/v2?act_id=' + act + '&lottery_id=' + pool.lottery_id);
+    const rewards = h && h.code === 0 && h.data && h.data.collect_list;
+    if (!Array.isArray(rewards)) continue;
+    for (const reward of rewards) {
+      if (+reward.redeem_item_type !== 5 || (name && !String(reward.redeem_item_name || '').includes(name))) continue;
+      const ids = String(reward.redeem_item_id || '').split('&').filter(x => /^\d+$/.test(x));
+      // 只找选中主题的同一兑换组，不把其他卡池的同类部件拼过来。
+      if (!ids.length || (member && !ids.includes(member))) continue;
+      if (Date.now() > deadline) return null;
+      const parts = await Promise.all(ids.slice(0, 8).map(partBenefit));
+      return asLike(parts.find(p => p && +p.part_id === 3 && ids.includes(String(p.item_id))));
+    }
+  }
+  return null;
+}
+async function resolveLike(token) {
+  const deadline = Date.now() + 8500;
+  const pair = /^(\d+)[\s,，|｜]+(.+)$/.exec(token);
+  if (pair) return collectionLike(pair[1], pair[2].trim(), '', deadline);
+  let id = token;
+  if (!/^\d+$/.test(id)) {
+    const local = lookupLocal(token);
+    if (local && /^\d+$/.test(local.suit)) id = local.suit;
+    else {
+      const j = await httpJSON(GARB_API + 'home/search?pn=1&ps=20&key_word=' + encodeURIComponent(token));
+      const list = j && j.code === 0 && j.data && j.data.list;
+      const hits = Array.isArray(list) ? list.filter(x => +x.part_id === 6) : [];
+      const hit = hits.find(x => x.name === token) || hits[0];
+      if (!hit || !/^\d+$/.test(hit.item_id)) return null;
+      id = String(hit.item_id);
+    }
+  }
+  const b = await partBenefit(id);
+  const direct = suitLike(b, id);
+  if (direct || Date.now() > deadline) return direct;
+  const act = actFromBuyLink(b);
+  if (act) return collectionLike(act, '', id, deadline);
+  if (!b && id.length <= 8) {
+    const v = await collectionLike(id, '', '', deadline);
+    if (v || Date.now() > deadline) return v;
+  }
+  const d = await garbDetail((b && b.suit_item_id) || id);
+  return suitLike(d, id);
+}
+async function prepareLike() {
+  try {
+    const setting = normOpt(opts['点赞特效']);
+    const token = /^(?:主题|跟随主题)$/.test(setting) ? normOpt(opts['自定义装扮']) : setting;
+    const old = readStore(LIKE_STORE);
+    if (!token || token === '0') {
+      if (old.token) writeStore(LIKE_STORE, null);
+      return;
+    }
+    if (old.token === token && old.id && old.video && old.dynamic) return;
+    if (old.token) writeStore(LIKE_STORE, null);
+    const result = await resolveLike(token);
+    if (!result) { log.log('[Bili] 未找到对应点赞特效，保留原样'); return; }
+    writeStore(LIKE_STORE, Object.assign({ token }, result));
+    log.log('[Bili] 点赞特效: ' + result.id);
+  } catch (_) { log.log('[Bili] 点赞特效解析失败，保留原样'); }
+}
+
 async function applyCustomGarb(r) {
   const themeTok = normOpt(opts['自定义装扮']);
   const loadTok = normOpt(opts['加载动画']);
@@ -548,9 +645,12 @@ async function applyCustomGarb(r) {
   if (!runKK && !runSkin) return nativeDone({});   // 不归本脚本管，零改动
   const rawTab = parsed && parsed.data ? parsed.data.tab : null;      // 服务器原始 tab
   const rawBottom = parsed && parsed.data ? parsed.data.bottom : null;
+  // 只在皮肤响应阶段预取；视频和动态打开时只读本机缓存，不等网络。
+  const pendingLike = p === '/x/resource/show/skin' ? prepareLike() : null;
   if (runKK) r = await stage('kk', kkArg, r);
   if (runSkin && skinEnabled) r = await stage('clyde', '', r);
   if ((skinEnabled || partsOn || spaceOn) && /^\/x\/resource\/show\/skin$/.test(p)) r = await applyCustomGarb(r);
+  if (pendingLike) await pendingLike;
   if (/^\/x\/resource\/show\/tab\/v2$/.test(p)) {
     r = fixNav(r, rawTab, rawBottom);
     try {

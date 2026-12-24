@@ -75,4 +75,130 @@ var X=n=>async(e,t)=>{let i=r=>async()=>{let s=r===n.length?t:n[r];if(s)return a
   } catch (_) { return buf; }
 }
 
-var R=new Z({matchPath:Mn});R.post("playerunite.v1.Player/PlayViewUnite",oi);R.post("playurl.v1.PlayURL/PlayView",ai);R.post("player.v2.PlayURL/PlayView",di);R.post("viewunite.v1.View/View",ci);R.post("viewunite.v1.View/AIRelateAsync",ui);R.post("viewunite.v1.View/RelatesFeed",pi);R.post("view.v1.View/View",yi);R.post("view.v1.View/RelatesFeed",bi);R.post("v1.Reply/MainList",ki);R.post("v2.Dynamic/DynAll",xi);R.post("v2.Dynamic/DynAllPersonal",Ii);R.post("v2.Dynamic/DynVideo",Bi);R.post("v2.Dynamic/DynVideoPersonal",Pi);R.post("v1.Popular/Index",Vi);R.post("v1.Search/SearchAll",Ti);R.post("v1.History/CursorV2",vi);var Tn=new J;Tn.use(Nn).use(On).use(Dn).use(R.routes()).use(R.notFound());Tn.run();
+// 装扮点赞 v1。按字段替换，保留重复模块、未知字段及所有实际点赞状态；大于 32 位的部件号不得用 >>>。
+function biliLikeWire(raw, route, fx) {
+  if (!raw || !raw.length) return raw;
+  function vi(n) {
+    if (!Number.isSafeInteger(n) || n < 0) throw Error('uint');
+    const a = [];
+    while (n >= 128) { a.push(128 + n%128); n = Math.floor(n/128); }
+    a.push(n); return new Uint8Array(a);
+  }
+  function join(chunks) {
+    const out = new Uint8Array(chunks.reduce((n, s) => n + s.length, 0));
+    let p = 0;
+    for (const s of chunks) { out.set(s,p); p += s.length; }
+    return out;
+  }
+  function parts(a) {
+    let i=0;
+    function read() {
+      let v=0, m=1;
+      for (let n=0; n<10 && i<a.length; n++) {
+        const c=a[i++]; v += (c&127)*m;
+        if (c<128) return v;
+        m *= 128;
+      }
+      throw Error('varint');
+    }
+    const fields=[];
+    while (i<a.length) {
+      const start=i, k=read(), num=Math.floor(k/8), wt=k%8;
+      if (!num || num>536870911) throw Error('tag');
+      let value;
+      if (wt===0) value=read();
+      else if (wt===1) i+=8;
+      else if (wt===5) i+=4;
+      else if (wt===2) {
+        const n=read(); if (n>a.length-i) throw Error('len');
+        value=a.subarray(i,i+n); i+=n;
+      } else throw Error('wire');
+      if (i>a.length) throw Error('short');
+      fields.push({num,wt,value,raw:a.subarray(start,i)});
+    }
+    return fields;
+  }
+  function field(no, wt, value) {
+    return wt===0 ? join([vi(no*8),vi(value)]) : join([vi(no*8+2),vi(value.length),value]);
+  }
+  function set(a,no,v) {
+    const wt=typeof v==='number'?0:2, chunks=[];
+    for (const f of parts(a)) {
+      if (f.num!==no) chunks.push(f.raw);
+      else if (f.wt!==wt) throw Error('type changed');
+    }
+    chunks.push(field(no,wt,v)); return join(chunks);
+  }
+  // 数组路径只遍历原本存在的容器；只有明确为点赞的叶子消息可以新建。
+  function descend(a, path, fn, create) {
+    if (!path.length) return fn(a);
+    const key=path[0], chunks=[];
+    let found=false, dirty=false;
+    for (const f of parts(a)) {
+      if (Array.isArray(key) ? !key.includes(f.num) : key!==f.num) { chunks.push(f.raw); continue; }
+      if (f.wt!==2) throw Error('type changed');
+      found=true;
+      const next=descend(f.value,path.slice(1),fn,create);
+      if (next===f.value) chunks.push(f.raw);
+      else { chunks.push(field(f.num,2,next)); dirty=true; }
+    }
+    if (create && !found) {
+      chunks.push(field(key,2,descend(new Uint8Array(0),path.slice(1),fn,true)));
+      dirty=true;
+    }
+    return dirty ? join(chunks) : a;
+  }
+  const ascii = s => Uint8Array.from(s, c => c.charCodeAt(0));
+  const video=ascii(fx.video), dynamic=ascii(fx.dynamic);
+  const cut = a => set(a,2,video);
+  function button(a) {
+    const fs=parts(a);
+    // KingPos.type=LIKE (1), extend.like=6. 不碰踩、投币、收藏或三连。
+    if (!fs.some(f=>f.num===3 && f.wt===0 && f.value===1) ||
+        fs.some(f=>f.num===7 || (f.num===1 && f.value))) return a;
+    return descend(a,[6],cut,true);
+  }
+  function stat(a) {
+    // ModuleStat.like_info.animation.proc + like_icon_id；is_like 属于另一个字段。
+    return descend(a,[4,1],v=>set(set(v,2,dynamic),4,fx.id),true);
+  }
+  function dynModule(a) {
+    const r=descend(a,[[9,21]],stat);
+    return descend(r,[20,1],stat);
+  }
+  if (route==='viewunite.v1.View/View') return descend(raw,[5,1,2,2,4,[1,2]],button);
+  if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
+  if (route==='view.v1.View/View') return descend(raw,[36],v=>set(v,1,video),true);
+  if (route.startsWith('dynamic.v2.Dynamic/')) return descend(raw,route.endsWith('Personal')?[1,3]:[1,1,3],dynModule);
+  return raw;
+}
+
+function biliLikeCache(n) {
+  try {
+    const arg=(typeof $argument==='object' && $argument) || n.argument || {};
+    const norm=v=>v==null?'':String(v).replace(/["']/g,'').trim();
+    const setting=norm(arg.likeEffect);
+    const token=/^(?:主题|跟随主题)$/.test(setting)?norm(arg.likeTheme):setting;
+    if (!token || token==='0') return;
+    const fx=JSON.parse($persistentStore.read('bili_like_v1') || 'null');
+    const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
+    if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
+    return fx;
+  } catch (_) { return null; }
+}
+async function biliLikeFrame(n,next) {
+  const match=/\/bilibili\.app\.(viewunite\.v1\.View\/(?:View|ArcRefresh)|view\.v1\.View\/View|dynamic\.v2\.Dynamic\/Dyn(?:All|Video)(?:Personal)?)$/.exec(n.request.url);
+  if (!match) return Dn(n,next);
+  const route=match[1], fx=biliLikeCache(n);
+  // 关闭 CDN 时多出的三条动态路由、以及视频刷新，只需要动画；不触发上游 CDN 替换。
+  const onlyLike=route.endsWith('/ArcRefresh') || (route.startsWith('dynamic.') && !route.endsWith('/DynAll') &&
+    !n.argument.optimizeCdn && n.argument.likeEffect !== undefined);
+  if (!fx) return onlyLike ? undefined : Dn(n,next);
+  return Dn(n,async()=>{
+    if (!onlyLike) await next();
+    try { n.response.bodyBytes=biliLikeWire(n.response.bodyBytes,route,fx); }
+    catch (_) { /* 原样保留上游结果 */ }
+  });
+}
+
+var R=new Z({matchPath:Mn});R.post("viewunite.v1.View/ArcRefresh",(n,e)=>e());R.post("playerunite.v1.Player/PlayViewUnite",oi);R.post("playurl.v1.PlayURL/PlayView",ai);R.post("player.v2.PlayURL/PlayView",di);R.post("viewunite.v1.View/View",ci);R.post("viewunite.v1.View/AIRelateAsync",ui);R.post("viewunite.v1.View/RelatesFeed",pi);R.post("view.v1.View/View",yi);R.post("view.v1.View/RelatesFeed",bi);R.post("v1.Reply/MainList",ki);R.post("v2.Dynamic/DynAll",xi);R.post("v2.Dynamic/DynAllPersonal",Ii);R.post("v2.Dynamic/DynVideo",Bi);R.post("v2.Dynamic/DynVideoPersonal",Pi);R.post("v1.Popular/Index",Vi);R.post("v1.Search/SearchAll",Ti);R.post("v1.History/CursorV2",vi);var Tn=new J;Tn.use(Nn).use(On).use(biliLikeFrame).use(R.routes()).use(R.notFound());Tn.run();

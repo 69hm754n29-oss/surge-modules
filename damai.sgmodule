@@ -3,7 +3,7 @@
 #!author=杏九 / Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-24.1427
+#!version=2026-12-24.2256
 #!arguments=hide_home_hotitem:"true",hide_home_hotshow:"true",hide_home_movie_coming:"true"
 #!arguments-desc=- 首页隐藏「必看演出」: ["false","true"] 关闭后恢复首页必看演出模块\n- 首页隐藏「热映电影」: ["false","true"] 关闭后恢复首页热映电影模块\n- 首页隐藏「待映电影」: ["false","true"] 关闭后恢复首页待映电影模块
 

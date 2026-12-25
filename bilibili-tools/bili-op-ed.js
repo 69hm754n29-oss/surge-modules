@@ -1,3 +1,6 @@
+// 已合并：空降逻辑现位于 bilibili/bilibili.protobuf.response.js（biliAirborneFrame），
+// 随「哔哩哔哩 · 增强 + 皮肤」模块分发。本文件保留作参考，不再被任何模块引用，
+// 请勿单独启用——Surge 同一 URL 只执行第一个匹配脚本，会与增强脚本互相挡住。
 // V7. Standalone SponsorBlock data -> PGC clipInfoArray for ordinary Bilibili videos.
 // Does not inject danmaku, does not touch Chronos, does not alter playback start position.
 (function () {

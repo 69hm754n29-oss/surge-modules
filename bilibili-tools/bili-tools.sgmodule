@@ -1,18 +1,17 @@
 #!name=B站工具合集（高画质·下载·空降）
-#!desc=合并 B站解锁高画质、下载分享入口、下载分享整片直链、空降助手，四个功能独立开关，默认全部启用。
+#!desc=合并 B站解锁高画质、下载分享入口、下载分享整片直链，三个功能独立开关，默认全部启用。空降助手已并入「哔哩哔哩 · 增强 + 皮肤」模块（同一 URL 只执行第一个匹配脚本，独立空降脚本会被增强脚本挡住），本模块不再提供空降。
 #!author=Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-19.tools1
-#!arguments=高画质:"1",下载入口:"1",下载分享直链:"1",空降助手:"1",空降助手域名:"bsb.prts.cc",备用空降域名:"bsb-mesh01.mumudada.xyz",空降助手策略:"DIRECT",季编号:"33626"
-#!arguments-desc=高画质: 1 开启 / 0 关闭，解锁会员清晰度。\n下载入口: 1 开启 / 0 关闭，在详情页和竖屏投稿分享菜单补「下载分享」。\n下载分享直链: 1 开启 / 0 关闭，原下载分享改为完整720P MP4直链。\n空降助手: 1 开启 / 0 关闭，普通投稿读取 sponsor 片段走原生片头片尾定时跳过。\n空降助手域名: 默认 bsb.prts.cc。\n备用空降域名: 默认 bsb-mesh01.mumudada.xyz，多个用逗号分隔。\n空降助手策略: 默认 DIRECT。\n季编号: 原生跳过记录固定编号，默认 33626。
+#!version=2026-12-25.tools2
+#!arguments=高画质:"1",下载入口:"1",下载分享直链:"1"
+#!arguments-desc=高画质: 1 开启 / 0 关闭，解锁会员清晰度。\n下载入口: 1 开启 / 0 关闭，在详情页和竖屏投稿分享菜单补「下载分享」。\n下载分享直链: 1 开启 / 0 关闭，原下载分享改为完整720P MP4直链。\n空降助手已并入「哔哩哔哩 · 增强 + 皮肤」模块，在该模块参数里开关。
 
 [Script]
 bili-quality = type=http-response,pattern=^https?:\/\/app\.bilibili\.com\/x\/(?:resource\/show\/tab\/v2|v2\/(?:account\/(?:mine(?:\/ipad)?|myinfo)|space|feed\/index(?:\/story)?|splash\/(?:show|event\/list2))|pgc\/(?:page\/(?:bangumi|cinema\/tab)))$,requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili-tools/bili-quality.js,argument="enabled={{{高画质}}}"
 bili-download-entry = type=http-response,pattern=^https:\/\/api\.bilibili\.com\/x\/share\/channels\?,requires-body=1,max-size=-1,timeout=10,engine=webview,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili-tools/bili-download-entry.js,argument="enabled={{{下载入口}}}"
 bili-full-download = type=http-request,pattern=^https:\/\/api\.bilibili\.com\/x\/share\/download\?,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili-tools/bili-full-download.js,timeout=60,argument="enabled={{{下载分享直链}}}"
 bili-full-media = type=http-request,pattern=^https?://[^/]+\.bilivideo\.com/upgcxcode/(?:\d+/){3}\d+-1-(?:16|32|64|80|112|116|120|192)\.mp4(?:\?|$),script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili-tools/bili-full-download.js,timeout=5,argument="enabled={{{下载分享直链}}}"
-OPED-V6 = type=http-response,pattern=^https://(?:grpc\.biliapi\.net|app\.bilibili\.com)(?::443)?/bilibili\.app\.playerunite\.v1\.Player/PlayViewUnite(?:\?.*)?$,requires-body=1,binary-body-mode=1,max-size=4194304,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili-tools/bili-op-ed.js,timeout=15,argument="enabled={{{空降助手}}}&bsbHost={{{空降助手域名}}}&bsbBackupHost={{{备用空降域名}}}&bsbPolicy={{{空降助手策略}}}&seasonId={{{季编号}}}"
 
 [MITM]
-hostname = %APPEND% app.bilibili.com, api.bilibili.com, *.bilivideo.com, grpc.biliapi.net
+hostname = %APPEND% app.bilibili.com, api.bilibili.com, *.bilivideo.com

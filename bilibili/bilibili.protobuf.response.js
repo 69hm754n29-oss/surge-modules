@@ -309,4 +309,198 @@ async function biliLikeFrame(n,next) {
   });
 }
 
-var R=new Z({matchPath:Mn});R.post("viewunite.v1.View/ArcRefresh",(n,e)=>e());R.post("playerunite.v1.Player/PlayViewUnite",oi);R.post("playurl.v1.PlayURL/PlayView",ai);R.post("player.v2.PlayURL/PlayView",di);R.post("viewunite.v1.View/View",ci);R.post("viewunite.v1.View/AIRelateAsync",ui);R.post("viewunite.v1.View/RelatesFeed",pi);R.post("view.v1.View/View",yi);R.post("view.v1.View/RelatesFeed",bi);R.post("v1.Reply/MainList",ki);R.post("v2.Dynamic/DynAll",xi);R.post("v2.Dynamic/DynAllPersonal",Ii);R.post("v2.Dynamic/DynVideo",Bi);R.post("v2.Dynamic/DynVideoPersonal",Pi);R.post("v1.Popular/Index",Vi);R.post("v1.Search/SearchAll",Ti);R.post("v1.History/CursorV2",vi);var Tn=new J;Tn.use(Nn).use(On).use(biliLikeFrame).use(R.routes()).use(R.notFound());Tn.run();
+// 空降助手（原 bilibili-tools/bili-op-ed.js V7）合并至此：Surge 同一 URL 只执行
+// 第一个匹配脚本，PlayViewUnite 必须由本脚本一并处理。先跑原有增强链（next），
+// 再把 SponsorBlock sponsor 片段注入增强后的响应；关闭、无片段或解析失败时
+// 原样保留增强结果，绝不回退或破坏原响应。
+function biliAirborneArg(n) {
+  try {
+    const a = (typeof $argument === 'object' && $argument) || n.argument || {};
+    return a || {};
+  } catch (_) { return {}; }
+}
+function biliAirborneEnabled(arg) {
+  const sw = arg.airborneEnabled !== undefined ? arg.airborneEnabled
+    : arg.enabled !== undefined ? arg.enabled : arg.bsbEnabled;
+  if (sw === undefined || sw === null) return false; // 旧模块参数无空降键时不擅自联网
+  return !(sw === false || /^(0|false|off|no|#)$/i.test(String(sw).trim()));
+}
+function biliAirborneReadVarint(a, p) {
+  let v = 0, shift = 0;
+  for (let i = 0; i < 10 && p < a.length; i++, shift += 7) {
+    const x = a[p++]; v += (x & 127) * Math.pow(2, shift);
+    if (!(x & 128)) return { value: v, end: p };
+  }
+  throw Error('bad varint');
+}
+function biliAirborneFields(a) {
+  const out = []; let p = 0;
+  while (p < a.length) {
+    const st = p, tag = biliAirborneReadVarint(a, p); p = tag.end;
+    const no = Math.floor(tag.value / 8), wt = tag.value % 8;
+    if (!Number.isSafeInteger(tag.value) || no > 536870911 || !no) throw Error('bad tag');
+    if (wt === 0) p = biliAirborneReadVarint(a, p).end;
+    else if (wt === 1) p += 8;
+    else if (wt === 2) { const n = biliAirborneReadVarint(a, p); if (n.value > a.length - n.end) throw Error('size'); p = n.end + n.value; }
+    else if (wt === 5) p += 4;
+    else throw Error('unsupported wire type');
+    if (p > a.length) throw Error('truncated field');
+    out.push({ no, wt, start: st, end: p, valueStart: wt === 2 ? biliAirborneReadVarint(a, tag.end).end : tag.end, valueEnd: p });
+  }
+  return out;
+}
+function biliAirborneEncVarint(n) { const a = []; do { let x = n & 127; n = Math.floor(n / 128); a.push(x | (n ? 128 : 0)); } while (n); return a; }
+function biliAirborneWire(no, bytes) { return [...biliAirborneEncVarint(no * 8 + 2), ...biliAirborneEncVarint(bytes.length), ...bytes]; }
+function biliAirborneVarintField(no, n) { return [...biliAirborneEncVarint(no * 8), ...biliAirborneEncVarint(n)]; }
+function biliAirborneBv(n) {
+  let e = 23442827791579n, t = 1n << 51n, i = 58n;
+  const r = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf';
+  const o = ['B', 'V', '1', '0', '0', '0', '0', '0', '0', '0', '0', '0'];
+  let l = o.length - 1, a = (t | BigInt(n)) ^ e;
+  for (; a > 0n;) { o[l] = r[Number(a % i)]; a /= i; l -= 1; }
+  [o[3], o[9]] = [o[9], o[3]];
+  [o[4], o[7]] = [o[7], o[4]];
+  return o.join('');
+}
+function biliAirborneMergeSegments(list) {
+  const segs = list.slice().sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const s of segs) {
+    if (merged.length && s[0] <= merged[merged.length - 1][1]) merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], s[1]);
+    else merged.push([s[0], s[1]]);
+  }
+  return merged.filter(s => s[1] - s[0] >= 5);
+}
+function biliAirborneSegments(text) {
+  let d; try { d = JSON.parse(text); } catch (_) { return []; }
+  if (!Array.isArray(d) || !d.length) return [];
+  const segs = [];
+  for (const x of d) {
+    if (!x || x.actionType !== 'skip' || !Array.isArray(x.segment) || x.segment.length !== 2) continue;
+    const a = Number(x.segment[0]), b = Number(x.segment[1]);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
+    segs.push([Math.floor(a), Math.ceil(b)]);
+  }
+  return biliAirborneMergeSegments(segs);
+}
+function biliAirborneBuildAny(segments, seasonId) {
+  const typeUrl = 'type.googleapis.com/bilibili.app.playerunite.pgcanymodel.PGCAnyModel';
+  const clips = [];
+  // Keep the verified E5 single-clip shape when one segment; append more f6 entries for additional sponsor segments.
+  for (const [a, b] of segments) {
+    // f6: start, end, clipType=1 (native leader/trailer timed skip). Omit toastText to suppress the pre-skip toast.
+    const clip = [...biliAirborneVarintField(2, a), ...biliAirborneVarintField(3, b), ...biliAirborneVarintField(4, 1)];
+    clips.push(...biliAirborneWire(6, clip));
+  }
+  const season = [...biliAirborneVarintField(1, seasonId)];
+  const business = [...clips, ...biliAirborneWire(18, biliAirborneWire(5, season))];
+  const value = [...biliAirborneWire(3, business), ...biliAirborneWire(5, [])];
+  return Uint8Array.from([...biliAirborneWire(1, Array.from(typeUrl, c => c.charCodeAt(0))), ...biliAirborneWire(2, value)]);
+}
+// 解析单帧 gRPC body，返回 {src, zip}；多帧/尾帧/形状不对返回 null。
+function biliAirborneFrameSrc(b) {
+  if (!(b instanceof Uint8Array) || b.length < 6 || b[0] > 1) return null;
+  if (new DataView(b.buffer, b.byteOffset, 5).getUint32(1, false) !== b.length - 5) return null;
+  const src = b[0] ? he(b.subarray(5)) : b.subarray(5);
+  if (!(src instanceof Uint8Array) || src.length > 4194304) return null;
+  return { src, zip: b[0] };
+}
+function biliAirborneIds(b) {
+  const f = biliAirborneFrameSrc(b);
+  if (!f) return null;
+  const top = biliAirborneFields(f.src);
+  const f6 = top.filter(x => x.no === 6 && x.wt === 2);
+  if (f6.length !== 1) return null;
+  const arc = f.src.subarray(f6[0].valueStart, f6[0].end), af = biliAirborneFields(arc);
+  const get = no => { const q = af.filter(x => x.no === no); return q.length === 1 && q[0].wt === 0 ? biliAirborneReadVarint(arc, q[0].valueStart).value : 0; };
+  const aid = get(2), cid = get(3);
+  if (!aid || !cid || get(1) !== 1) return null;
+  return { aid, cid };
+}
+// 在增强后的 frame 上注入；成功返回新 frame，任何不符返回 null（调用方保留原 body）。
+function biliAirborneRewrite(b, segments, seasonId) {
+  if (!segments || !segments.length) return null;
+  const f = biliAirborneFrameSrc(b);
+  if (!f) return null;
+  const src = f.src, top = biliAirborneFields(src);
+  const selected = top.filter(x => x.no === 5 || x.no === 6);
+  if (selected.length !== 2 || selected[0].no === selected[1].no || selected.some(x => x.wt !== 2)) return null;
+  const a = selected.find(x => x.no === 6), arc = src.subarray(a.valueStart, a.end), af = biliAirborneFields(arc);
+  const id = no => { const q = af.filter(x => x.no === no); return q.length === 1 && q[0].wt === 0 ? biliAirborneReadVarint(arc, q[0].valueStart).value : -1; };
+  if (!id(2) || !id(3) || id(1) !== 1) return null;
+  const any = biliAirborneBuildAny(segments, seasonId);
+  const newArc = arc.slice();
+  const v = af.filter(x => x.no === 1 && x.wt === 0);
+  if (v.length !== 1 || arc[v[0].valueStart] !== 1) return null;
+  newArc[v[0].valueStart] = 2;
+  const newArcField = Uint8Array.from([0x32, ...biliAirborneEncVarint(newArc.length), ...newArc]);
+  const newAnyField = Uint8Array.from([0x2a, ...biliAirborneEncVarint(any.length), ...any]);
+  const parts = []; let last = 0;
+  for (const x of top) {
+    if (x.no === 6 || x.no === 5) { parts.push(src.slice(last, x.start)); parts.push(x.no === 6 ? newArcField : newAnyField); last = x.end; }
+  }
+  parts.push(src.slice(last));
+  const outLen = parts.reduce((n, x) => n + x.length, 0);
+  const frame = new Uint8Array(outLen + 5); frame[0] = 0;
+  new DataView(frame.buffer).setUint32(1, outLen, false);
+  let at = 5;
+  for (const x of parts) { frame.set(x, at); at += x.length; }
+  return frame;
+}
+async function biliAirborneFrame(n, next) {
+  const path = String(n.request.url || '').split('?')[0];
+  if (!path.endsWith('/bilibili.app.playerunite.v1.Player/PlayViewUnite') || n.request.method !== 'POST') return next();
+  const arg = biliAirborneArg(n);
+  if (!biliAirborneEnabled(arg)) return next();
+  let ids = null;
+  try { ids = biliAirborneIds(n.response.bodyBytes); } catch (_) { ids = null; }
+  if (!ids) return next();
+  const cleanHost = v => String(v || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim();
+  const hosts = [cleanHost(arg.bsbHost) || 'bsb.prts.cc',
+    ...(cleanHost(arg.bsbBackupHost) || 'bsb-mesh01.mumudada.xyz').split(',').map(cleanHost)]
+    .filter((h, i, a) => h && a.indexOf(h) === i);
+  const policy = arg.bsbPolicy ? String(arg.bsbPolicy) : 'DIRECT';
+  const seasonId = Number(arg.seasonId) || 33626;
+  const bv = biliAirborneBv(ids.aid);
+  // 与增强链并行查询 sponsor 片段；查询失败只影响空降，不影响增强结果。
+  const query = (typeof $httpClient !== 'undefined' && $httpClient && $httpClient.get)
+    ? Promise.all(hosts.map(host => new Promise(resolve => {
+        let settled = false;
+        const finish = segs => { if (!settled) { settled = true; resolve(segs); } };
+        if (typeof setTimeout === 'function') setTimeout(() => finish([]), 3500);
+        try {
+          $httpClient.get({
+            url: 'https://' + host + '/api/skipSegments?videoID=' + encodeURIComponent(bv) +
+              '&cid=' + encodeURIComponent(String(ids.cid)) + '&category=sponsor',
+            headers: { 'accept-encoding': 'gzip, deflate, br', origin: 'https://github.com/kokoryh/Sparkle/blob/master/release/surge/module/bilibili.sgmodule', 'x-ext-version': '1.0.0' },
+            timeout: 3, policy,
+          }, (err, resp, data) => {
+            if (!err && resp && Number(resp.status) === 200 && typeof data === 'string' && data) {
+              try { finish(biliAirborneSegments(data)); return; } catch (_) {}
+            }
+            finish([]);
+          });
+        } catch (_) { finish([]); }
+      }))).then(lists => biliAirborneMergeSegments([].concat(...lists))).catch(() => [])
+    : Promise.resolve([]);
+  await next();
+  let state = 'no-sponsor-segments';
+  try {
+    const segments = await query;
+    const frame = biliAirborneRewrite(n.response.bodyBytes, segments, seasonId);
+    if (frame) {
+      n.response.bodyBytes = frame;
+      const headers = n.response.headers;
+      if (headers) for (const key of Object.keys(headers)) if (/^content-length$/i.test(key)) delete headers[key];
+      state = 'HIT ' + ids.aid + ' ' + ids.cid + ' segments=' + segments.length;
+    } else if (segments.length) state = 'shape';
+  } catch (_) { state = 'decode-error'; }
+  try {
+    const note = '[OPED-V7] ' + state + ' hosts=' + hosts.join(',');
+    console.log(note);
+    if (typeof $persistentStore !== 'undefined' && $persistentStore.write)
+      $persistentStore.write(Date.now() + ' ' + note, 'OPED.V7.' + (state.startsWith('HIT') ? 'target' : 'error'));
+  } catch (_) {}
+}
+
+var R=new Z({matchPath:Mn});R.post("viewunite.v1.View/ArcRefresh",(n,e)=>e());R.post("playerunite.v1.Player/PlayViewUnite",oi);R.post("playurl.v1.PlayURL/PlayView",ai);R.post("player.v2.PlayURL/PlayView",di);R.post("viewunite.v1.View/View",ci);R.post("viewunite.v1.View/AIRelateAsync",ui);R.post("viewunite.v1.View/RelatesFeed",pi);R.post("view.v1.View/View",yi);R.post("view.v1.View/RelatesFeed",bi);R.post("v1.Reply/MainList",ki);R.post("v2.Dynamic/DynAll",xi);R.post("v2.Dynamic/DynAllPersonal",Ii);R.post("v2.Dynamic/DynVideo",Bi);R.post("v2.Dynamic/DynVideoPersonal",Pi);R.post("v1.Popular/Index",Vi);R.post("v1.Search/SearchAll",Ti);R.post("v1.History/CursorV2",vi);var Tn=new J;Tn.use(Nn).use(On).use(biliAirborneFrame).use(biliLikeFrame).use(R.routes()).use(R.notFound());Tn.run();

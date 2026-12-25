@@ -21,10 +21,10 @@ SRC = {
 MY_ARGS = [
     ('首页标签', '推荐|热门'), ('底部导航', '177|181'), ('动态最常访问', 'auto'), ('创作中心', '0'),
     ('过滤置顶评论广告', '1'), ('优化评论区加载', 'bilibili.protobuf.request'),
-    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''), ('加载动画', ''), ('进度条', ''), ('点赞特效', ''), ('评论点赞', '1'), ('空间头图', ''),
-    # 默认启用评论点赞动画收尾：i0.hdslb.com 与镜像 i1.hdslb.com 会加入 MITM，评论动画走 i1 换缓存键；
-    # 填 off.invalid 可关闭（关闭时动画末帧可能停在角色位置不收回）。
-    ('评论收尾域名', 'i0.hdslb.com'),
+    ('屏蔽P2P', 'DEST-PORT'), ('日志等级', '4'), ('自定义装扮', ''), ('加载动画', ''), ('进度条', ''), ('点赞特效', ''), ('评论点赞', '0'), ('空间头图', ''),
+    # 评论点赞特效已移除（动画末帧卡住）：参数保留仅为兼容已存配置，填任何值都无作用，
+    # 评论点赞恢复系统默认；详情页/动态点赞特效不受影响。
+    ('评论收尾域名', 'off.invalid'),
     # 空降助手已合并进 bilibili.protobuf 响应脚本（同一 URL 只执行第一个匹配脚本，
     # 独立 OPED 脚本会被增强脚本挡住）；参数由本模块自己声明并注入。
     ('空降助手', '1'), ('空降助手域名', 'bsb.prts.cc'), ('备用空降域名', 'bsb-mesh01.mumudada.xyz'),
@@ -32,11 +32,6 @@ MY_ARGS = [
 ]
 MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}&加载动画={{{加载动画}}}&进度条={{{进度条}}}&空间头图={{{空间头图}}}'
 MY_SCRIPTS = [
-    (r'bili-comment-play = type=http-response,pattern=^https:\/\/i[01]\.hdslb\.com\/bfs\/garb\/(?:[\w-]+\/)*[\w-]+\.(?:bin|svga)(?:\?bili_comment_play=7)?$,'
-     'requires-body=1,max-size=3145728,binary-body-mode=1,timeout=7,engine=webview,script-path=' + MY + '/bilibili.comment-play.js?v=like12'),
-    (r'bili-comment-like = type=http-response,pattern=^https:\/\/api\.bilibili\.com\/x\/v2\/reply\/action(?:\?|$),'
-     'requires-body=1,max-size=131072,timeout=5,engine=webview,script-path=' + MY + '/bilibili.comment-like.js?v=like12,'
-     'argument="{"commentLike":"{{{评论点赞}}}","commentCDN":"{{{评论收尾域名}}}","likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}"}"'),
     'bili-merge-json = type=http-response,pattern=^https?:\\/\\/(?:app\\.bilibili\\.com\\/x\\/(?:resource\\/show\\/tab\\/v2|v2\\/(?:account\\/(?:mine(?:\\/ipad)?|myinfo)|space))|api\\.bilibili\\.com\\/x\\/vip\\/(?:web\\/vip_center\\/combine|price\\/panel\\/lexi|top_panel_info))(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.allinone.js,argument="' + MY_ARG + '"',
     'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js?v=like1,argument="' + MY_ARG + '&点赞特效={{{点赞特效}}}"',
 ]
@@ -161,14 +156,14 @@ def main():
         with open(request_file, 'w', encoding='utf-8') as fp:
             fp.write(generated)
 
-    # 兼容旧配置：评论预下载与成功回包必须成对启用。
+    # 评论点赞参数保留注入仅为兼容已存配置，脚本已忽略。
     req_url = MY + '/bilibili.protobuf.request.js'
     pb_url = MY + '/bilibili.protobuf.response.js'
     def like_args(line):
         if req_url in line and 'type=http-request' in line:
             if 'argument="{' not in line:
                 sys.exit('请求脚本参数格式变化，请检查点赞参数')
-            return line.replace(req_url, req_url + '?v=like12', 1).replace('argument="{',
+            return line.replace(req_url, req_url + '?v=like13', 1).replace('argument="{',
                 'argument="{"commentLike":"{{{评论点赞}}}","commentCDN":"{{{评论收尾域名}}}","likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
         if pb_url not in line:
             return line
@@ -180,7 +175,7 @@ def main():
             part = dyn + r'(?:AllPersonal|Video(?:Personal)?)|'
             if part not in line:
                 sys.exit('上游 CDN 动态匹配已改变，请检查是否重叠')
-            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like12', 1)
+            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like13', 1)
         if line.startswith('bilibili.protobuf ='):
             line = line.replace(dyn + 'All|', dyn + r'(?:All|Video)(?:Personal)?|', 1)
             old = r'view(?:unite)?\.v1\.View\/(?:View|RelatesFeed|AIRelateAsync)'
@@ -191,7 +186,7 @@ def main():
                          r'|viewunite\.v1\.View\/(?:ArcRefresh|Story)(?:\?[^\s]*)?'
                          r'|view\.v1\.View\/FeedView(?:\?[^\s]*)?')
                 line = line.replace(old, views, 1)
-        line = line.replace(pb_url, pb_url + '?v=like12', 1).replace('argument="{',
+        line = line.replace(pb_url, pb_url + '?v=like13', 1).replace('argument="{',
             'argument="{"commentLike":"{{{评论点赞}}}","commentCDN":"{{{评论收尾域名}}}","likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",'
             '"airborneEnabled":"{{{空降助手}}}","bsbHost":"{{{空降助手域名}}}","bsbBackupHost":"{{{备用空降域名}}}",'
             '"bsbPolicy":"{{{空降助手策略}}}","seasonId":"{{{季编号}}}",', 1)
@@ -217,7 +212,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v12'
+    build = f'{stamp}.like-v13'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})
@@ -237,7 +232,7 @@ def main():
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=空降助手：1 开启 / 0 关闭，普通投稿读取 SponsorBlock sponsor 片段走原生片头片尾定时跳过（已合并进增强脚本，勿再单独启用 OPED 类模块）。空降助手域名默认 bsb.prts.cc，备用空降域名默认 bsb-mesh01.mumudada.xyz（多个用逗号分隔），空降助手策略默认 DIRECT，季编号为原生跳过记录固定编号默认 33626。\\n首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n点赞特效：普通视频下方单赞、动态列表、评论点赞（需先加载评论列表，等资源缓存后显示）。填 主题 跟随自定义装扮；也可填点赞部件 ID、主题 ID、商城套装 ID/名称、收藏集 ID 或 收藏集ID|主题名。留空或 0 保留原样；改后重启 B 站。\\n评论点赞：1 跟随点赞特效；填 0 仅关闭评论自定义特效，不影响视频和动态。\\n评论收尾域名：默认 i0.hdslb.com 启用，会把该图片域名与镜像域名 i1.hdslb.com 加入 MITM；评论点赞动画改走 i1 镜像下载（换缓存键），仅对带评论标记的装扮素材追加复位状态（动画播完收回），所有原帧保留；不支持的格式原样通过。填 off.invalid 可关闭，关闭时评论点赞动画可能停在末帧不收回。\\n空间头图：留空或 0 不改（不覆盖 App 里自己设的头图）；填 主题 = 跟随自定义装扮主题自带空间头图；填套装/主题 id 或名字 = 用那个主题的空间头图；填 收藏集id|卡名 或 卡名 = 用收藏集那张卡的卡面；填 http 开头的图片地址 = 直接用该图。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=空降助手：1 开启 / 0 关闭，普通投稿读取 SponsorBlock sponsor 片段走原生片头片尾定时跳过（已合并进增强脚本，勿再单独启用 OPED 类模块）。空降助手域名默认 bsb.prts.cc，备用空降域名默认 bsb-mesh01.mumudada.xyz（多个用逗号分隔），空降助手策略默认 DIRECT，季编号为原生跳过记录固定编号默认 33626。\\n首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n点赞特效：普通视频下方单赞、动态列表（评论点赞特效已移除，恢复系统默认）。填 主题 跟随自定义装扮；也可填点赞部件 ID、主题 ID、商城套装 ID/名称、收藏集 ID 或 收藏集ID|主题名。留空或 0 保留原样；改后重启 B 站。\\n评论点赞：已移除，默认关，填任何值都无作用。\\n评论收尾域名：已无作用，保留仅为兼容已存配置。\\n空间头图：留空或 0 不改（不覆盖 App 里自己设的头图）；填 主题 = 跟随自定义装扮主题自带空间头图；填套装/主题 id 或名字 = 用那个主题的空间头图；填 收藏集id|卡名 或 卡名 = 用收藏集那张卡的卡面；填 http 开头的图片地址 = 直接用该图。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:
@@ -251,10 +246,7 @@ def main():
                 kept.append(l)
             body = MY_SCRIPTS + kept  # 自定义脚本在前：同一 URL 只执行第一个匹配
         if sec == 'MITM':
-            # 评论动画改走 i1 镜像换缓存键，i1 必须进 MITM 才能被 comment-play 拦截。
-            # Surge 占位符无条件逻辑，无法按评论收尾开关决定是否加 i1；直接常驻，
-            # comment-play pattern 仅匹配 garb 动画文件，其余 i1 流量原样通过。
-            body = [l + ', {{{评论收尾域名}}}, i1.hdslb.com' if l.strip().startswith('hostname =') else l for l in body]
+            body = list(body)
             if not any(l.strip().startswith('h2') for l in body):
                 body.append('h2 = true')
         lines += [f'[{sec}]'] + body + ['']

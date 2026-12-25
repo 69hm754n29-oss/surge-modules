@@ -200,18 +200,6 @@ function biliLikeWire(raw, route, fx) {
     const r=descend(a,[[9,21]],stat);
     return descend(r,[20,1],stat);
   }
-  // MainListReply.effects(12).preloading(1). 仅在列表里有评论、游标或已有预下载描述时处理。
-  // 必须和点赞成功 JSON 的 suc_pic 完全相同；iOS 以 URL 定位本地 SVGA。
-  if (route==='reply.v1.Reply/MainList') {
-    try{console.log('[BILI-COMMENT] MainList commentPlay='+fx.commentPlay+' fx.video='+fx.video+
-      ' marker='+!!fx.commentPlay);}catch(_){}
-    if (!parts(raw).some(f=>f.wt===2 && [1,2,3,4,5,6,12,14].includes(f.num))) {
-      try{console.log('[BILI-COMMENT] MainList bail=no-fields');}catch(_){}
-      return raw;
-    }
-    const commentSrc=fx.commentPlay ? ascii(fx.commentVideo) : video;
-    return descend(raw,[12],v=>set(v,1,commentSrc),true);
-  }
   if (route==='viewunite.v1.View/View') return detail(raw);
   if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
   // StoryReply.storyCardWrappers[].videoCard.viewContent，绝不改 playData。
@@ -236,11 +224,6 @@ function biliLikeCache(n,olderRequest=false) {
     if (!token || token==='0') return;
     const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
     if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
-    fx.commentPlay=norm(arg.commentCDN)==='i0.hdslb.com' && fx.video.startsWith('https://i0.hdslb.com/');
-    // 评论动画走 i1 镜像换缓存键（App 缓存忽略 query）；fx.video 保持 i0 原 URL 供详情/动态用。
-    fx.commentVideo=fx.commentPlay ? 'https://i1.hdslb.com/'+fx.video.slice('https://i0.hdslb.com/'.length)+'?bili_comment_play=7' : fx.video;
-    try{const note='[BILI-COMMENT] cache commentCDN='+norm(arg.commentCDN)+' commentPlay='+fx.commentPlay+' fx.video='+fx.video;
-      if (globalThis.__biliCommentDiag!==note){globalThis.__biliCommentDiag=note;console.log(note);}}catch(_){}
     return fx;
   } catch (_) { return null; }
 }
@@ -294,11 +277,6 @@ async function biliDetailFrames(n, next, route, fx, extra) {
 }
 async function biliLikeFrame(n,next) {
   const path=String(n.request.url||'').split('?')[0];
-  if (path.endsWith('/bilibili.main.community.reply.v1.Reply/MainList')) {
-    const opts=(typeof $argument==='object' && $argument) || n.argument || {};
-    const cached=String(opts.commentLike)==='1' && biliLikeCache(n);
-    return cached ? biliDetailFrames(n,next,'reply.v1.Reply/MainList',cached,false) : Dn(n,next);
-  }
   const match=/\/bilibili\.app\.(viewunite\.v1\.View\/(?:View|ArcRefresh|Story)|view\.v1\.View\/(?:View|FeedView)|dynamic\.v2\.Dynamic\/Dyn(?:All|Video)(?:Personal)?)$/.exec(path);
   if (!match) return Dn(n,next);
   const route=match[1], fx=biliLikeCache(n);

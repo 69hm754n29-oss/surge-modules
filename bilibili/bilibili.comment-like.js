@@ -1,3 +1,4 @@
+// 评论点赞特效已移除，本脚本不再被模块引用，保留仅作参考。
 // 评论列表 MainList.effects.preloading 与点击成功后 data.suc_pic 使用同一个 URL。
 // 仅调整成功响应的外观，不发送请求、不记录数据、不改变业务状态。
 (function () {

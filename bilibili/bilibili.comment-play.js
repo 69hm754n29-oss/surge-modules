@@ -1,3 +1,4 @@
+// 评论点赞动画收尾已停用，本脚本不再被模块引用，保留仅作参考。
 // Comment-only response patch. The URL is a real CDN resource: {} always
 // returns the original bytes. No requests, mock responses, or persistent writes.
 (() => {

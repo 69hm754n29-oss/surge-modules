@@ -25,9 +25,10 @@ const get = (data,...path) => path.reduce((xs,k)=>xs.flatMap(x=>parse(x,k)),[dat
 function argsFor(url, setting, theme, type='http-response') {
   const args=Object.fromEntries(moduleText.match(/^#!arguments=(.*)$/m)[1].split(',').map(x=>[x.split(':')[0],x.split(':').slice(1).join(':').replace(/^"|"$/g,'')]));
   args['自定义装扮']=theme;args['点赞特效']=setting;
-  // 模块默认已启用评论收尾（i0.hdslb.com）；无 --comment-play 时显式关闭以覆盖关闭路径。
-  assert.equal(args['评论收尾域名'],'i0.hdslb.com','评论收尾域名默认应为 i0.hdslb.com');
-  if(!process.argv.includes('--comment-play')) args['评论收尾域名']='off.invalid';
+  // 评论点赞特效已移除：默认关；模拟已存参数=1/i0 也必须不再注入。
+  assert.equal(args['评论点赞'],'0','评论点赞默认应为 0');
+  assert.equal(args['评论收尾域名'],'off.invalid','评论收尾域名默认应为 off.invalid');
+  args['评论点赞']='1';args['评论收尾域名']='i0.hdslb.com';
   const lines=moduleText.replace(/\{\{\{(.+?)\}\}\}/g,(_,key)=>args[key]).split('\n');
   const hit=lines.filter(l=>l.includes(`type=${type},pattern=`) && new RegExp(l.match(/pattern=([^,]+)/)[1]).test(url));
   assert.equal(hit.length,1,url);return hit[0].match(/,argument="(.+)"(?:,requires-body|$)/)[1];
@@ -132,37 +133,15 @@ async function test(){
   const listing=cat(block(1,num(1,78)),block(2,mockComment),block(12,cat(block(1,'old'),num(87,9))),block(11,'ad'));
   const listResult=await directReply(listing,store,'99','0',{comment:true,gz:true,object:true});
   assert.deepEqual(listResult,await reply(main,listing,store,'主题','99',true));
-  const commentURL=process.argv.includes('--comment-play')?'https://i1.hdslb.com/bfs/garb/video.bin?bili_comment_play=7':video;
-  assert.ok(!moduleText.includes('bili-comment-edge') && !moduleText.includes('bili-comment-fx/'));
-  assert.deepEqual(get(listResult,12,1).map(String),[commentURL]);
+  assert.ok(!moduleText.includes('bili-comment-like =') && !moduleText.includes('bili-comment-play ='),
+    '评论点赞脚本行必须移除');
+  assert.ok(!/^hostname =.*i1\.hdslb\.com/m.test(moduleText),'i1 不得再进 MITM');
+  assert.deepEqual(get(listResult,12,1).map(String),['old'],'MainList 不得再注入评论动画');
   assert.deepEqual(get(listResult,2),[mockComment]);
   assert.deepEqual(get(listResult,12,87),[9]);assert.deepEqual(get(listResult,11),[]);
-  assert.deepEqual(get(await reply(main,block(2,mockComment),store),12,1).map(String),[commentURL]);
+  assert.deepEqual(get(await reply(main,block(2,mockComment),store),12,1),[],'MainList 不得新建评论动画预加载');
   assert.deepEqual(get(await directReply(listing,store,'0','0',{comment:true}),12,1).map(String),['old']);
-  const action='https://api.bilibili.com/x/v2/reply/action';
-  const effectScript=new vm.Script(src('comment-like.js'));
-  function click(body,form='action=1',option='99',status=200,object=false,method='POST') {
-    const results=[],url=action+'?build=92500100';
-    const args=argsFor(url,option,'99');
-    const installedV5=Object.assign(JSON.parse(args),{commentEdge:5});
-    effectScript.runInNewContext({$request:{url,method,body:form},$response:{body,status},$argument:object?installedV5:args,
-      $persistentStore:{read:k=>store[k]},$done:x=>results.push(x)},{timeout:2000});
-    assert.equal(results.length,1); return results[0].body || body;
-  }
-  const typical='{"code":0,"message":"0","ttl":1}';
-  assert.ok(argsFor(action,'99','0'));
-  for(const data of [typical,'{"code":0,"data":null}','{"code":0,"data":{}}','{"code":0,"data":{"suc_pic":"old","is_folded_reply":1}}']) {
-    const ok=click(data);assert.equal(JSON.parse(ok).data.suc_pic,commentURL);
-    assert.equal(click(data,'action=0'),data);assert.equal(click(data,'action=1','0'),data);
-    assert.equal(click(data,'action=1','no-such'),data);assert.equal(click(data,'action=1','99',403),data);
-    assert.equal(click(data,'action=1','99',200,false,'GET'),data);
-    assert.equal(click(ok),ok);
-  }
-  const big='{"code":0,"note":"data","data":{"other":{"suc_pic":"keep"},"id":9876543210123456789}}';
-  const out=click(big,'','主题',200,true);assert.ok(out.includes('9876543210123456789'));
-  assert.equal(JSON.parse(out).data.other.suc_pic,'keep');assert.equal(JSON.parse(out).data.suc_pic,commentURL);
-  for(const data of ['oops','{"code":-101,"data":{}}','{"code":0,"data":{"action":0}}','{"code":0,"data":[]}']) assert.equal(click(data),data);
-  console.log('PASS like-v4: MainList direct and normal path, native preloading, comment success, unlike/error/default and 64-bit fields.');
+  console.log('PASS like-v4: MainList direct and normal path, comment animation no longer injected.');
   assert.deepEqual(get(changed,...buttonPath,6,1).map(String),['triple']);
   assert.deepEqual(get(changed,...buttonPath,6,95),[10]);
   assert.deepEqual(get(changed,3,2),get(baseline,3,2));

@@ -129,7 +129,8 @@ async function test(){
   const listing=cat(block(1,num(1,78)),block(2,mockComment),block(12,cat(block(1,'old'),num(87,9))),block(11,'ad'));
   const listResult=await directReply(listing,store,'99','0',{comment:true,gz:true,object:true});
   assert.deepEqual(listResult,await reply(main,listing,store,'主题','99',true));
-  const commentURL='https://api.bilibili.com/.well-known/bili-comment-fx/v5/'+thumb.item_id+'-video.bin';
+  const commentURL=video;
+  assert.ok(!moduleText.includes('bili-comment-edge') && !moduleText.includes('bili-comment-fx/'));
   assert.deepEqual(get(listResult,12,1).map(String),[commentURL]);
   assert.deepEqual(get(listResult,2),[mockComment]);
   assert.deepEqual(get(listResult,12,87),[9]);assert.deepEqual(get(listResult,11),[]);
@@ -140,7 +141,8 @@ async function test(){
   function click(body,form='action=1',option='99',status=200,object=false,method='POST') {
     const results=[],url=action+'?build=92500100';
     const args=argsFor(url,option,'99');
-    effectScript.runInNewContext({$request:{url,method,body:form},$response:{body,status},$argument:object?JSON.parse(args):args,
+    const installedV5=Object.assign(JSON.parse(args),{commentEdge:5});
+    effectScript.runInNewContext({$request:{url,method,body:form},$response:{body,status},$argument:object?installedV5:args,
       $persistentStore:{read:k=>store[k]},$done:x=>results.push(x)},{timeout:2000});
     assert.equal(results.length,1); return results[0].body || body;
   }

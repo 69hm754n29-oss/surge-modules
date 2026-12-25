@@ -26,9 +26,12 @@ MY_ARGS = [
     # 独立 OPED 脚本会被增强脚本挡住）；参数由本模块自己声明并注入。
     ('空降助手', '1'), ('空降助手域名', 'bsb.prts.cc'), ('备用空降域名', 'bsb-mesh01.mumudada.xyz'),
     ('空降助手策略', 'DIRECT'), ('季编号', '33626'),
+    # 会员画质试用：PlayViewUnite 请求侧给 VideoVod 的 field 11 置 1，服务端下发会员档试看流。
+    ('画质试用', '1'),
 ]
 MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}&加载动画={{{加载动画}}}&进度条={{{进度条}}}&空间头图={{{空间头图}}}'
 MY_SCRIPTS = [
+    'bili-play-trial = type=http-request,pattern=^https:\\/\\/grpc\\.biliapi\\.net\\/bilibili\\.app\\.playerunite\\.v1\\.Player\\/PlayViewUnite(?:\\?.*)?$,requires-body=1,binary-body-mode=1,max-size=-1,engine=webview,timeout=10,script-path=' + MY + '/bili-play-trial.js,argument="画质试用={{{画质试用}}}"',
     'bili-merge-json = type=http-response,pattern=^https?:\\/\\/(?:app\\.bilibili\\.com\\/x\\/(?:resource\\/show\\/tab\\/v2|v2\\/(?:account\\/(?:mine(?:\\/ipad)?|myinfo)|space))|api\\.bilibili\\.com\\/x\\/vip\\/(?:web\\/vip_center\\/combine|price\\/panel\\/lexi|top_panel_info))(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.allinone.js,argument="' + MY_ARG + '"',
     'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js?v=like1,argument="' + MY_ARG + '&点赞特效={{{点赞特效}}}"',
 ]
@@ -159,7 +162,7 @@ def main():
         if req_url in line and 'type=http-request' in line:
             if 'argument="{' not in line:
                 sys.exit('请求脚本参数格式变化，请检查点赞参数')
-            return line.replace(req_url, req_url + '?v=like14', 1).replace('argument="{',
+            return line.replace(req_url, req_url + '?v=like15', 1).replace('argument="{',
                 'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
         if pb_url not in line:
             return line
@@ -171,7 +174,7 @@ def main():
             part = dyn + r'(?:AllPersonal|Video(?:Personal)?)|'
             if part not in line:
                 sys.exit('上游 CDN 动态匹配已改变，请检查是否重叠')
-            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like14', 1)
+            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like15', 1)
         if line.startswith('bilibili.protobuf ='):
             line = line.replace(dyn + 'All|', dyn + r'(?:All|Video)(?:Personal)?|', 1)
             old = r'view(?:unite)?\.v1\.View\/(?:View|RelatesFeed|AIRelateAsync)'
@@ -182,7 +185,7 @@ def main():
                          r'|viewunite\.v1\.View\/(?:ArcRefresh|Story)(?:\?[^\s]*)?'
                          r'|view\.v1\.View\/FeedView(?:\?[^\s]*)?')
                 line = line.replace(old, views, 1)
-        line = line.replace(pb_url, pb_url + '?v=like14', 1).replace('argument="{',
+        line = line.replace(pb_url, pb_url + '?v=like15', 1).replace('argument="{',
             'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",'
             '"airborneEnabled":"{{{空降助手}}}","bsbHost":"{{{空降助手域名}}}","bsbBackupHost":"{{{备用空降域名}}}",'
             '"bsbPolicy":"{{{空降助手策略}}}","seasonId":"{{{季编号}}}",', 1)
@@ -208,7 +211,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v14'
+    build = f'{stamp}.like-v15'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})
@@ -228,7 +231,7 @@ def main():
         '#!system=ios',
         f'#!version={build}',
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=空降助手：1 开启 / 0 关闭，普通投稿读取 SponsorBlock sponsor 片段走原生片头片尾定时跳过（已合并进增强脚本，勿再单独启用 OPED 类模块）。空降助手域名默认 bsb.prts.cc，备用空降域名默认 bsb-mesh01.mumudada.xyz（多个用逗号分隔），空降助手策略默认 DIRECT，季编号为原生跳过记录固定编号默认 33626。\\n首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n点赞特效：普通视频下方单赞、动态列表。填 主题 跟随自定义装扮；也可填点赞部件 ID、主题 ID、商城套装 ID/名称、收藏集 ID 或 收藏集ID|主题名。留空或 0 保留原样；改后重启 B 站。\\n空间头图：留空或 0 不改（不覆盖 App 里自己设的头图）；填 主题 = 跟随自定义装扮主题自带空间头图；填套装/主题 id 或名字 = 用那个主题的空间头图；填 收藏集id|卡名 或 卡名 = 用收藏集那张卡的卡面；填 http 开头的图片地址 = 直接用该图。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=画质试用：1 开启 / 0 关闭，PlayViewUnite 请求带试用标志，会员档位（4K/1080P60 等）在非会员账号下也能选到试看流。\n空降助手：1 开启 / 0 关闭，普通投稿读取 SponsorBlock sponsor 片段走原生片头片尾定时跳过（已合并进增强脚本，勿再单独启用 OPED 类模块）。空降助手域名默认 bsb.prts.cc，备用空降域名默认 bsb-mesh01.mumudada.xyz（多个用逗号分隔），空降助手策略默认 DIRECT，季编号为原生跳过记录固定编号默认 33626。\\n首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n点赞特效：普通视频下方单赞、动态列表。填 主题 跟随自定义装扮；也可填点赞部件 ID、主题 ID、商城套装 ID/名称、收藏集 ID 或 收藏集ID|主题名。留空或 0 保留原样；改后重启 B 站。\\n空间头图：留空或 0 不改（不覆盖 App 里自己设的头图）；填 主题 = 跟随自定义装扮主题自带空间头图；填套装/主题 id 或名字 = 用那个主题的空间头图；填 收藏集id|卡名 或 卡名 = 用收藏集那张卡的卡面；填 http 开头的图片地址 = 直接用该图。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
         '',
     ]
     for sec in order:

@@ -14,6 +14,9 @@
     const fx=JSON.parse($persistentStore.read('bili_like_v1') || 'null');
     if (!fx || fx.token!==token || !(Number.isSafeInteger(fx.id) && fx.id>0) ||
         typeof fx.video!=='string' || !/^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(fx.video)) return;
+    // 独立的真实 CDN 缓存键。未匹配或不支持时直接得到原文件。
+    if (norm(arg.commentCDN)==='i0.hdslb.com' && fx.video.startsWith('https://i0.hdslb.com/'))
+      fx.video+='?bili_comment_play=7';
     if ($response.status!=null && Number($response.status)!==200) return;
     const raw=$response.body;
     if (typeof raw!=='string' || raw.length>131072) return;

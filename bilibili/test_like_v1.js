@@ -25,6 +25,7 @@ const get = (data,...path) => path.reduce((xs,k)=>xs.flatMap(x=>parse(x,k)),[dat
 function argsFor(url, setting, theme, type='http-response') {
   const args=Object.fromEntries(moduleText.match(/^#!arguments=(.*)$/m)[1].split(',').map(x=>[x.split(':')[0],x.split(':').slice(1).join(':').replace(/^"|"$/g,'')]));
   args['自定义装扮']=theme;args['点赞特效']=setting;
+  if(process.argv.includes('--comment-play')) args['评论收尾域名']='i0.hdslb.com';
   const lines=moduleText.replace(/\{\{\{(.+?)\}\}\}/g,(_,key)=>args[key]).split('\n');
   const hit=lines.filter(l=>l.includes(`type=${type},pattern=`) && new RegExp(l.match(/pattern=([^,]+)/)[1]).test(url));
   assert.equal(hit.length,1,url);return hit[0].match(/,argument="(.+)"(?:,requires-body|$)/)[1];
@@ -129,7 +130,7 @@ async function test(){
   const listing=cat(block(1,num(1,78)),block(2,mockComment),block(12,cat(block(1,'old'),num(87,9))),block(11,'ad'));
   const listResult=await directReply(listing,store,'99','0',{comment:true,gz:true,object:true});
   assert.deepEqual(listResult,await reply(main,listing,store,'主题','99',true));
-  const commentURL=video;
+  const commentURL=process.argv.includes('--comment-play')?video+'?bili_comment_play=7':video;
   assert.ok(!moduleText.includes('bili-comment-edge') && !moduleText.includes('bili-comment-fx/'));
   assert.deepEqual(get(listResult,12,1).map(String),[commentURL]);
   assert.deepEqual(get(listResult,2),[mockComment]);

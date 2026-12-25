@@ -417,6 +417,37 @@ function biliAirborneIds(b) {
   if (!aid || !cid || get(1) !== 1) return null;
   return { aid, cid };
 }
+// 诊断版：只输出结构信息（类型/长度/字段号/关键标量），不打印 body 内容。
+function biliAirborneDiag(b) {
+  const parts = [];
+  try {
+    parts.push('type=' + (b instanceof Uint8Array ? 'Uint8Array' : b === null ? 'null' : typeof b));
+    parts.push('len=' + (b && typeof b.length === 'number' ? b.length : 'n/a'));
+    if (b && b.length) parts.push('head=' + Array.from(b.subarray ? b.subarray(0, 5) : b.slice(0, 5),
+      x => Number(x).toString(16).padStart(2, '0')).join(''));
+    const f = biliAirborneFrameSrc(b);
+    if (!f) {
+      if (b instanceof Uint8Array && b.length >= 5)
+        parts.push('frame=bad flag=' + b[0] + ' declared=' +
+          new DataView(b.buffer, b.byteOffset, 5).getUint32(1, false) + ' actual=' + (b.length - 5));
+      else parts.push('frame=bad');
+      return parts.join(' ');
+    }
+    parts.push('frame=ok zip=' + f.zip + ' srcLen=' + f.src.length);
+    const top = biliAirborneFields(f.src);
+    parts.push('fields=[' + top.map(x => x.no + ':' + x.wt).join(',') + ']');
+    const f6 = top.filter(x => x.no === 6 && x.wt === 2);
+    parts.push('f6=' + f6.length);
+    if (f6.length === 1) {
+      const arc = f.src.subarray(f6[0].valueStart, f6[0].end), af = biliAirborneFields(arc);
+      const get = no => { const q = af.filter(x => x.no === no);
+        return q.length === 1 && q[0].wt === 0 ? biliAirborneReadVarint(arc, q[0].valueStart).value : 'n/a'; };
+      parts.push('arcFields=[' + af.map(x => x.no + ':' + x.wt).join(',') + ']');
+      parts.push('videoType=' + get(1) + ' aid=' + get(2) + ' cid=' + get(3));
+    }
+  } catch (e) { parts.push('diagError=' + (e && e.message)); }
+  return parts.join(' ');
+}
 // 在增强后的 frame 上注入；成功返回新 frame，任何不符返回 null（调用方保留原 body）。
 function biliAirborneRewrite(b, segments, seasonId) {
   if (!segments || !segments.length) return null;
@@ -449,12 +480,23 @@ function biliAirborneRewrite(b, segments, seasonId) {
 }
 async function biliAirborneFrame(n, next) {
   const path = String(n.request.url || '').split('?')[0];
-  if (!path.endsWith('/bilibili.app.playerunite.v1.Player/PlayViewUnite') || n.request.method !== 'POST') return next();
+  if (!path.endsWith('/bilibili.app.playerunite.v1.Player/PlayViewUnite') || n.request.method !== 'POST') {
+    console.log('[OPED-V7] bail=route method=' + n.request.method + ' path=.../' + path.split('/').slice(-2).join('/'));
+    return next();
+  }
   const arg = biliAirborneArg(n);
-  if (!biliAirborneEnabled(arg)) return next();
-  let ids = null;
-  try { ids = biliAirborneIds(n.response.bodyBytes); } catch (_) { ids = null; }
-  if (!ids) return next();
+  if (!biliAirborneEnabled(arg)) {
+    console.log('[OPED-V7] bail=disabled airborneEnabled=' + JSON.stringify(arg.airborneEnabled) +
+      ' argKeys=[' + Object.keys(arg).join(',') + ']');
+    return next();
+  }
+  let ids = null, idsError = '';
+  try { ids = biliAirborneIds(n.response.bodyBytes); }
+  catch (e) { ids = null; idsError = ' error=' + (e && e.message); }
+  if (!ids) {
+    console.log('[OPED-V7] bail=no-ids ' + biliAirborneDiag(n.response.bodyBytes) + idsError);
+    return next();
+  }
   const cleanHost = v => String(v || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim();
   const hosts = [cleanHost(arg.bsbHost) || 'bsb.prts.cc',
     ...(cleanHost(arg.bsbBackupHost) || 'bsb-mesh01.mumudada.xyz').split(',').map(cleanHost)]
@@ -462,6 +504,7 @@ async function biliAirborneFrame(n, next) {
   const policy = arg.bsbPolicy ? String(arg.bsbPolicy) : 'DIRECT';
   const seasonId = Number(arg.seasonId) || 33626;
   const bv = biliAirborneBv(ids.aid);
+  console.log('[OPED-V7] query bv=' + bv + ' cid=' + ids.cid + ' hosts=' + hosts.join(',') + ' policy=' + policy);
   // 与增强链并行查询 sponsor 片段；查询失败只影响空降，不影响增强结果。
   const query = (typeof $httpClient !== 'undefined' && $httpClient && $httpClient.get)
     ? Promise.all(hosts.map(host => new Promise(resolve => {

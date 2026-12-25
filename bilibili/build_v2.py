@@ -32,9 +32,9 @@ MY_ARGS = [
 MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作中心={{{创作中心}}}&日志等级={{{日志等级}}}&自定义装扮={{{自定义装扮}}}&加载动画={{{加载动画}}}&进度条={{{进度条}}}&空间头图={{{空间头图}}}'
 MY_SCRIPTS = [
     (r'bili-comment-play = type=http-response,pattern=^https:\/\/i0\.hdslb\.com\/bfs\/garb\/(?:[\w-]+\/)*[\w-]+\.(?:bin|svga)\?bili_comment_play=7$,'
-     'requires-body=1,max-size=3145728,binary-body-mode=1,timeout=7,engine=webview,script-path=' + MY + '/bilibili.comment-play.js?v=like8'),
+     'requires-body=1,max-size=3145728,binary-body-mode=1,timeout=7,engine=webview,script-path=' + MY + '/bilibili.comment-play.js?v=like9'),
     (r'bili-comment-like = type=http-response,pattern=^https:\/\/api\.bilibili\.com\/x\/v2\/reply\/action(?:\?|$),'
-     'requires-body=1,max-size=131072,timeout=5,engine=webview,script-path=' + MY + '/bilibili.comment-like.js?v=like8,'
+     'requires-body=1,max-size=131072,timeout=5,engine=webview,script-path=' + MY + '/bilibili.comment-like.js?v=like9,'
      'argument="{"commentLike":"{{{评论点赞}}}","commentCDN":"{{{评论收尾域名}}}","likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}"}"'),
     'bili-merge-json = type=http-response,pattern=^https?:\\/\\/(?:app\\.bilibili\\.com\\/x\\/(?:resource\\/show\\/tab\\/v2|v2\\/(?:account\\/(?:mine(?:\\/ipad)?|myinfo)|space))|api\\.bilibili\\.com\\/x\\/vip\\/(?:web\\/vip_center\\/combine|price\\/panel\\/lexi|top_panel_info))(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.allinone.js,argument="' + MY_ARG + '"',
     'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js?v=like1,argument="' + MY_ARG + '&点赞特效={{{点赞特效}}}"',
@@ -167,7 +167,7 @@ def main():
         if req_url in line and 'type=http-request' in line:
             if 'argument="{' not in line:
                 sys.exit('请求脚本参数格式变化，请检查点赞参数')
-            return line.replace(req_url, req_url + '?v=like8', 1).replace('argument="{',
+            return line.replace(req_url, req_url + '?v=like9', 1).replace('argument="{',
                 'argument="{"commentLike":"{{{评论点赞}}}","commentCDN":"{{{评论收尾域名}}}","likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
         if pb_url not in line:
             return line
@@ -179,7 +179,7 @@ def main():
             part = dyn + r'(?:AllPersonal|Video(?:Personal)?)|'
             if part not in line:
                 sys.exit('上游 CDN 动态匹配已改变，请检查是否重叠')
-            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like8', 1)
+            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like9', 1)
         if line.startswith('bilibili.protobuf ='):
             line = line.replace(dyn + 'All|', dyn + r'(?:All|Video)(?:Personal)?|', 1)
             old = r'view(?:unite)?\.v1\.View\/(?:View|RelatesFeed|AIRelateAsync)'
@@ -190,7 +190,7 @@ def main():
                          r'|viewunite\.v1\.View\/(?:ArcRefresh|Story)(?:\?[^\s]*)?'
                          r'|view\.v1\.View\/FeedView(?:\?[^\s]*)?')
                 line = line.replace(old, views, 1)
-        line = line.replace(pb_url, pb_url + '?v=like8', 1).replace('argument="{',
+        line = line.replace(pb_url, pb_url + '?v=like9', 1).replace('argument="{',
             'argument="{"commentLike":"{{{评论点赞}}}","commentCDN":"{{{评论收尾域名}}}","likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",'
             '"airborneEnabled":"{{{空降助手}}}","bsbHost":"{{{空降助手域名}}}","bsbBackupHost":"{{{备用空降域名}}}",'
             '"bsbPolicy":"{{{空降助手策略}}}","seasonId":"{{{季编号}}}",', 1)
@@ -216,7 +216,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v8'
+    build = f'{stamp}.like-v9'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})

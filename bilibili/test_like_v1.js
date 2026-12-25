@@ -25,7 +25,9 @@ const get = (data,...path) => path.reduce((xs,k)=>xs.flatMap(x=>parse(x,k)),[dat
 function argsFor(url, setting, theme, type='http-response') {
   const args=Object.fromEntries(moduleText.match(/^#!arguments=(.*)$/m)[1].split(',').map(x=>[x.split(':')[0],x.split(':').slice(1).join(':').replace(/^"|"$/g,'')]));
   args['自定义装扮']=theme;args['点赞特效']=setting;
-  if(process.argv.includes('--comment-play')) args['评论收尾域名']='i0.hdslb.com';
+  // 模块默认已启用评论收尾（i0.hdslb.com）；无 --comment-play 时显式关闭以覆盖关闭路径。
+  assert.equal(args['评论收尾域名'],'i0.hdslb.com','评论收尾域名默认应为 i0.hdslb.com');
+  if(!process.argv.includes('--comment-play')) args['评论收尾域名']='off.invalid';
   const lines=moduleText.replace(/\{\{\{(.+?)\}\}\}/g,(_,key)=>args[key]).split('\n');
   const hit=lines.filter(l=>l.includes(`type=${type},pattern=`) && new RegExp(l.match(/pattern=([^,]+)/)[1]).test(url));
   assert.equal(hit.length,1,url);return hit[0].match(/,argument="(.+)"(?:,requires-body|$)/)[1];

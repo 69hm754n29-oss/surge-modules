@@ -480,10 +480,7 @@ function biliAirborneRewrite(b, segments, seasonId) {
 }
 async function biliAirborneFrame(n, next) {
   const path = String(n.request.url || '').split('?')[0];
-  if (!path.endsWith('/bilibili.app.playerunite.v1.Player/PlayViewUnite') || n.request.method !== 'POST') {
-    console.log('[OPED-V7] bail=route method=' + n.request.method + ' path=.../' + path.split('/').slice(-2).join('/'));
-    return next();
-  }
+  if (!path.endsWith('/bilibili.app.playerunite.v1.Player/PlayViewUnite') || n.request.method !== 'POST') return next();
   const arg = biliAirborneArg(n);
   if (!biliAirborneEnabled(arg)) {
     console.log('[OPED-V7] bail=disabled airborneEnabled=' + JSON.stringify(arg.airborneEnabled) +

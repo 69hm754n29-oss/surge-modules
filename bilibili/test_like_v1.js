@@ -7,6 +7,7 @@ const moduleText = process.argv.includes('--no-cdn')
   ? src('sgmodule').replace('优化CDN:"bilibili.cdn"','优化CDN:"#"') : src('sgmodule');
 const skin = new vm.Script(src('skin.js'));
 const protobuf = new vm.Script(src('protobuf.response.js'));
+const requestBundle = new vm.Script(src('protobuf.request.js'));
 const cat = (...pieces) => Buffer.concat(pieces);
 const vi = x => { const a=[]; for(; x>=128;x=Math.floor(x/128)) a.push(128+x%128);return Buffer.from([...a,x]); };
 const num = (k,v) => cat(vi(k*8),vi(v));
@@ -21,11 +22,11 @@ const parse = (data,k) => {
   }return out;
 };
 const get = (data,...path) => path.reduce((xs,k)=>xs.flatMap(x=>parse(x,k)),[data]);
-function argsFor(url, setting, theme) {
+function argsFor(url, setting, theme, type='http-response') {
   const args=Object.fromEntries(moduleText.match(/^#!arguments=(.*)$/m)[1].split(',').map(x=>[x.split(':')[0],x.split(':').slice(1).join(':').replace(/^"|"$/g,'')]));
   args['自定义装扮']=theme;args['点赞特效']=setting;
   const lines=moduleText.replace(/\{\{\{(.+?)\}\}\}/g,(_,key)=>args[key]).split('\n');
-  const hit=lines.filter(l=>l.includes('type=http-response,pattern=') && new RegExp(l.match(/pattern=([^,]+)/)[1]).test(url));
+  const hit=lines.filter(l=>l.includes(`type=${type},pattern=`) && new RegExp(l.match(/pattern=([^,]+)/)[1]).test(url));
   assert.equal(hit.length,1,url);return hit[0].match(/,argument="(.+)"(?:,requires-body|$)/)[1];
 }
 async function run(script,url,arg,body,store,fetch) {
@@ -59,7 +60,32 @@ const base='https://i0.hdslb.com/bfs/garb/', video=base+'video.bin', dynamic=bas
 const thumb={part_id:3,item_id:1700000000001,properties:{image_ani:dynamic,image_ani_cut:video}};
 const VIEW='viewunite.v1.View/View', REFRESH='viewunite.v1.View/ArcRefresh';
 const buttonPath=[5,1,2,2,4,1];
-module.exports={preload,reply,get,VIEW,buttonPath};
+// When 优化评论区加载 is active Surge never runs the response rule for View.
+// Exercise the real generated request script, with an in-memory response only.
+async function directReply(payload,store,setting='99',theme='0',opts={}) {
+  const url='https://grpc.biliapi.net/bilibili.'+(opts.comment?'main.community.reply.v1.Reply/MainList':'app.'+VIEW);
+  const arg=JSON.parse(argsFor(url,setting,theme,'http-request'));
+  if (opts.legacy) { delete arg.likeEffect; delete arg.likeTheme; }
+  const data=opts.gz?zlib.gzipSync(payload):payload;
+  const header=Buffer.alloc(5); header[0]=+!!opts.gz; header.writeUInt32BE(data.length,1);
+  const completed=[],calls=[],errors=[];
+  const sb={URL,TextDecoder,TextEncoder,Uint8Array,URLSearchParams,$environment:{},
+    $request:{method:'POST',url,headers:{},body:new Uint8Array(5)},$argument:opts.object?arg:JSON.stringify(arg),
+    $persistentStore:{read:k=>store[k]},$utils:{ungzip:x=>new Uint8Array(zlib.gunzipSync(x))},
+    $httpClient:{post:(o,cb)=>{calls.push(o.url);cb(null,{status:200,headers:{'content-type':'application/grpc'},trailers:{'grpc-status':'0'}},new Uint8Array(cat(header,data)));}},
+    console:{log:(...v)=>{if(String(v[0]).includes('[ERROR]')) errors.push(String(v[0]).slice(0,80));}},
+    $done:x=>completed.push(x)};
+  requestBundle.runInNewContext(sb,{timeout:5000});
+  await new Promise(r=>setImmediate(r));
+  assert.deepEqual(errors,[]); assert.equal(completed.length,1); assert.deepEqual(calls,[url]);
+  const resp=completed[0].response;
+  assert.ok(resp?.body,'request script must finish with a direct reply');
+  assert.equal(resp.headers['content-type'],'application/grpc');
+  assert.equal(resp.trailers['grpc-status'],'0');
+  const out=Buffer.from(resp.body);assert.equal(out[0],0);assert.equal(out.readUInt32BE(1),out.length-5);
+  return out.subarray(5);
+}
+module.exports={preload,reply,directReply,get,VIEW,buttonPath};
 async function test(){
   assert.ok(moduleText.includes('点赞特效:""'));
   const store={};
@@ -89,6 +115,16 @@ async function test(){
   const baseline=await reply(VIEW,view,store,'0');
   const changed=await reply(VIEW,view,store,'99','0',true,true);
   assert.deepEqual(get(changed,...buttonPath,6,2).map(String),[video]);
+  const direct=await directReply(view,store,'99','0',{legacy:true,gz:true});
+  assert.deepEqual(get(direct,...buttonPath,6,2).map(String),[video],'comment acceleration skipped the animation');
+  assert.deepEqual(direct,changed);
+  assert.deepEqual(await directReply(view,store,'主题','99',{object:true}),changed);
+  for (const key of ['','0','other']) assert.deepEqual(await directReply(view,store,key),baseline);
+  assert.deepEqual(await directReply(view,{},'99','0',{legacy:true}),baseline);
+  assert.deepEqual(await directReply(view,{bili_like_v1:'broken'}),baseline);
+  const comment=num(1002,745);
+  assert.deepEqual(await directReply(comment,store,'99','0',{comment:true}),await directReply(comment,store,'0','0',{comment:true}));
+  console.log('PASS like-v3: direct View response, previous and current module parameters, disabled/missing/malformed cache, comment untouched.');
   assert.deepEqual(get(changed,...buttonPath,6,1).map(String),['triple']);
   assert.deepEqual(get(changed,...buttonPath,6,95),[10]);
   assert.deepEqual(get(changed,3,2),get(baseline,3,2));

@@ -75,4 +75,216 @@ var G=n=>async(e,t)=>{let i=r=>async()=>{let o=r===n.length?t:n[r];if(o)return a
   } catch (_) { return buf; }
 }
 
-var M=new Y({matchPath:gt});M.post("viewunite.v1.View/View",ct,v,St);M.post("v1.Reply/MainList",ct,v,qt);var ft=new X;ft.use(ht).use(bt).use(M.routes()).use(M.notFound());ft.run();
+// View 在「优化评论区加载」开启时由本脚本直接返回，不会再经过响应规则。
+// 只处理取回的详情，评论 MainList 路由、网络请求和原有净化逻辑保持不变。
+const biliDirectView = (() => {
+  const he=F, P=B;
+  /* LIKE_SHARED_BEGIN */
+function biliLikeWire(raw, route, fx) {
+  if (!raw || !raw.length) return raw;
+  function vi(n) {
+    if (!Number.isSafeInteger(n) || n < 0) throw Error('uint');
+    const a = [];
+    while (n >= 128) { a.push(128 + n%128); n = Math.floor(n/128); }
+    a.push(n); return new Uint8Array(a);
+  }
+  function join(chunks) {
+    const out = new Uint8Array(chunks.reduce((n, s) => n + s.length, 0));
+    let p = 0;
+    for (const s of chunks) { out.set(s,p); p += s.length; }
+    return out;
+  }
+  function parts(a) {
+    let i=0;
+    function read() {
+      let v=0, m=1;
+      for (let n=0; n<10 && i<a.length; n++) {
+        const c=a[i++]; v += (c&127)*m;
+        if (c<128) return v;
+        m *= 128;
+      }
+      throw Error('varint');
+    }
+    const fields=[];
+    while (i<a.length) {
+      const start=i, k=read(), num=Math.floor(k/8), wt=k%8;
+      if (!num || num>536870911) throw Error('tag');
+      let value;
+      if (wt===0) value=read();
+      else if (wt===1) i+=8;
+      else if (wt===5) i+=4;
+      else if (wt===2) {
+        const n=read(); if (n>a.length-i) throw Error('len');
+        value=a.subarray(i,i+n); i+=n;
+      } else throw Error('wire');
+      if (i>a.length) throw Error('short');
+      fields.push({num,wt,value,raw:a.subarray(start,i)});
+    }
+    return fields;
+  }
+  function field(no, wt, value) {
+    return wt===0 ? join([vi(no*8),vi(value)]) : join([vi(no*8+2),vi(value.length),value]);
+  }
+  function set(a,no,v) {
+    const wt=typeof v==='number'?0:2, chunks=[];
+    for (const f of parts(a)) {
+      if (f.num!==no) chunks.push(f.raw);
+      else if (f.wt!==wt) throw Error('type changed');
+    }
+    chunks.push(field(no,wt,v)); return join(chunks);
+  }
+  // 数组路径只遍历原本存在的容器；只有明确为点赞的叶子消息可以新建。
+  function descend(a, path, fn, create) {
+    if (!path.length) return fn(a);
+    const key=path[0], chunks=[];
+    let found=false, dirty=false;
+    for (const f of parts(a)) {
+      if (Array.isArray(key) ? !key.includes(f.num) : key!==f.num) { chunks.push(f.raw); continue; }
+      // 一个新版本的同级组件不能让其他合法的按钮一起回退。
+      if (f.wt!==2) { if (create) throw Error('type changed'); chunks.push(f.raw); continue; }
+      found=true;
+      let next;
+      try { next=descend(f.value,path.slice(1),fn,create); }
+      catch (e) { if (create) throw e; next=f.value; }
+      if (next===f.value) chunks.push(f.raw);
+      else { chunks.push(field(f.num,2,next)); dirty=true; }
+    }
+    if (create && !found) {
+      chunks.push(field(key,2,descend(new Uint8Array(0),path.slice(1),fn,true)));
+      dirty=true;
+    }
+    return dirty ? join(chunks) : a;
+  }
+  const ascii = s => Uint8Array.from(s, c => c.charCodeAt(0));
+  const video=ascii(fx.video), dynamic=ascii(fx.dynamic);
+  const cut = a => set(a,2,video);
+  function button(a) {
+    const fs=parts(a);
+    // 缺省 type 时仅接受有明确 like oneof 的按钮；不推断其他按钮的类别。
+    const types=fs.filter(f=>f.num===3);
+    const like=types.length ? types.every(f=>f.wt===0 && f.value===1) :
+      fs.some(f=>f.num===6 && f.wt===2);
+    if (!like || fs.some(f=>f.num===7 || (f.num===1 && f.value))) return a;
+    return descend(a,[6],cut,true);
+  }
+  function detail(view) {
+    // ViewReply.tab → introduction.modules → king_position → king_pos/extend。
+    return descend(view,[5,1,2,2],mod=>{
+      const position=bar=>descend(bar,[[1,2]],button);
+      const result=descend(mod,[4],position);
+      if (result!==mod) return result;
+      // 仅在明确标为 KING_POSITION 的模块内兼容变更的容器号；
+      // 第二道检查是同一个按钮同时存在 LIKE 的 type 和 like 扩展。
+      const fields=parts(mod);
+      if (!fields.some(f=>f.num===1 && f.wt===0 && f.value===5)) return mod;
+      for (const child of fields) {
+        if (child.wt!==2 || child.num===4) continue;
+        try {
+          const anchored=parts(child.value).some(f=>{
+            if (f.wt!==2 || (f.num!==1 && f.num!==2)) return false;
+            const b=parts(f.value);
+            return b.some(x=>x.num===3 && x.value===1) && b.some(x=>x.num===6 && x.wt===2);
+          });
+          if (anchored) return descend(mod,[child.num],position);
+        } catch (_) { /* not the native action row */ }
+      }
+      return mod;
+    });
+  }
+  function legacy(view) {
+    // 旧详情的用户装扮和已下发的图标动画字段保持一致，不新增图标或改点赞结果。
+    const withGarb=descend(view,[36],v=>set(v,1,video),true);
+    return descend(withGarb,[58],v=>set(v,3,video));
+  }
+  function stat(a) {
+    // ModuleStat.like_info.animation.proc + like_icon_id；is_like 属于另一个字段。
+    return descend(a,[4,1],v=>set(set(v,2,dynamic),4,fx.id),true);
+  }
+  function dynModule(a) {
+    const r=descend(a,[[9,21]],stat);
+    return descend(r,[20,1],stat);
+  }
+  if (route==='viewunite.v1.View/View') return detail(raw);
+  if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
+  // StoryReply.storyCardWrappers[].videoCard.viewContent，绝不改 playData。
+  if (route==='viewunite.v1.View/Story') return descend(raw,[1,1,2],detail);
+  if (route==='view.v1.View/View') return legacy(raw);
+  if (route==='view.v1.View/FeedView') return descend(raw,[1,1],v=>v.length ? legacy(v) : v);
+  if (route.startsWith('dynamic.v2.Dynamic/')) return descend(raw,route.endsWith('Personal')?[1,3]:[1,1,3],dynModule);
+  return raw;
+}
+
+function biliLikeCache(n,olderRequest=false) {
+  try {
+    const arg=(typeof $argument==='object' && $argument) || n.argument || {};
+    const norm=v=>v==null?'':String(v).replace(/["']/g,'').trim();
+    // like-v1/v2 的请求端没有传此参数；只在该路径复用皮肤脚本已激活的部件。
+    // 显式留空、0、切换主题、没有缓存，均不得兜底到旧装扮。
+    const legacy=olderRequest && !Object.prototype.hasOwnProperty.call(arg,'likeEffect');
+    const setting=norm(arg.likeEffect);
+    if (!legacy && (!setting || setting==='0')) return;
+    const fx=JSON.parse($persistentStore.read('bili_like_v1') || 'null');
+    const token=legacy ? norm(fx && fx.token) : /^(?:主题|跟随主题)$/.test(setting)?norm(arg.likeTheme):setting;
+    if (!token || token==='0') return;
+    const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
+    if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
+    return fx;
+  } catch (_) { return null; }
+}
+// Native video detail. 仅重封被改动的帧，尾帧和其他帧原样保留。
+async function biliDetailFrames(n, next, route, fx, extra) {
+  const input=n.response.bodyBytes;
+  if (!input || input.length<5 || typeof input.subarray!=='function') return;
+  const segments=[];
+  for (let i=0; i<input.length;) {
+    if (i+5>input.length || segments.length>=64) return;
+    const flag=input[i], len=input[i+1]*16777216+input[i+2]*65536+input[i+3]*256+input[i+4];
+    const end=i+5+len;
+    if (end>input.length || ![0,1,128].includes(flag)) return;
+    segments.push(input.subarray(i,end)); i=end;
+  }
+  let replaced=false, ran=false;
+  const chunks=[];
+  for (const frame of segments) {
+    if (frame[0]===128 || frame.length===5) { chunks.push(frame); continue; }
+    let raw=frame.subarray(5);
+    if (frame[0]===1) {
+      try { raw=he(raw); } catch (_) { chunks.push(frame); continue; }
+    }
+    if (!raw || !raw.length || typeof raw.subarray!=='function') { chunks.push(frame); continue; }
+    let base=raw;
+    if (!extra && !ran) {
+      // 不让已知字段的旧解码器失败导致整个装扮逻辑被跳过。
+      ran=true; n.response.bodyBytes=raw;
+      try { await next(); base=n.response.bodyBytes || raw; }
+      catch (_) { base=raw; P.debug('[BiliLike v2] fallback: original view'); }
+    }
+    let out=base;
+    try {
+      out=biliLikeWire(base,route,fx);
+      if (out===base && base!==raw) {
+        // 某些版本的上游序列化会丢掉旧 schema 不认识的模块。只有原包确有可改按钮才回退。
+        const direct=biliLikeWire(raw,route,fx);
+        if (direct!==raw) out=direct;
+      }
+    } catch (_) { P.debug('[BiliLike v2] unknown video layout'); }
+    if (out===raw) { chunks.push(frame); continue; }
+    const result=new Uint8Array(out.length+5);
+    new DataView(result.buffer).setUint32(1,out.length,false); result.set(out,5);
+    chunks.push(result); replaced=true;
+  }
+  if (!replaced) { if (ran) n.response.bodyBytes=input; return; }
+  if (chunks.length===1) { n.response.bodyBytes=chunks[0]; return; }
+  const joined=new Uint8Array(chunks.reduce((s,x)=>s+x.length,0)); let pos=0;
+  for (const chunk of chunks) { joined.set(chunk,pos); pos+=chunk.length; }
+  n.response.bodyBytes=joined;
+}
+  /* LIKE_SHARED_END */
+  return async function(n,next) {
+    const fx=biliLikeCache(n,true);
+    if (!fx) return v(n,next);
+    return biliDetailFrames(n,next,'viewunite.v1.View/View',fx,false);
+  };
+})();
+
+var M=new Y({matchPath:gt});M.post("viewunite.v1.View/View",ct,biliDirectView,St);M.post("v1.Reply/MainList",ct,v,qt);var ft=new X;ft.use(ht).use(bt).use(M.routes()).use(M.notFound());ft.run();

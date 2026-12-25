@@ -210,14 +210,18 @@ function biliLikeWire(raw, route, fx) {
   return raw;
 }
 
-function biliLikeCache(n) {
+function biliLikeCache(n,olderRequest=false) {
   try {
     const arg=(typeof $argument==='object' && $argument) || n.argument || {};
     const norm=v=>v==null?'':String(v).replace(/["']/g,'').trim();
+    // like-v1/v2 的请求端没有传此参数；只在该路径复用皮肤脚本已激活的部件。
+    // 显式留空、0、切换主题、没有缓存，均不得兜底到旧装扮。
+    const legacy=olderRequest && !Object.prototype.hasOwnProperty.call(arg,'likeEffect');
     const setting=norm(arg.likeEffect);
-    const token=/^(?:主题|跟随主题)$/.test(setting)?norm(arg.likeTheme):setting;
-    if (!token || token==='0') return;
+    if (!legacy && (!setting || setting==='0')) return;
     const fx=JSON.parse($persistentStore.read('bili_like_v1') || 'null');
+    const token=legacy ? norm(fx && fx.token) : /^(?:主题|跟随主题)$/.test(setting)?norm(arg.likeTheme):setting;
+    if (!token || token==='0') return;
     const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
     if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
     return fx;

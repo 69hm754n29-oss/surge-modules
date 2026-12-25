@@ -129,8 +129,32 @@ def main():
 
     # 与进度条/净化共用原有响应脚本，避免同 URL 上第二个脚本被 Surge 跳过。
     # 透传选项，防止改设/停用后在下次皮肤请求之前读到其他主题的缓存。
+    # 优化评论区加载开启时，View 在 http-request 阶段直接响应，不进 http-response。
+    # 构建时打包同一份无网络的动画处理逻辑，避免两个入口再次出现行为差异。
+    request_file = os.path.join(HERE, 'bilibili.protobuf.request.js')
+    with open(os.path.join(HERE, 'bilibili.protobuf.response.js'), encoding='utf-8') as fp:
+        response_js = fp.read()
+    with open(request_file, encoding='utf-8') as fp:
+        request_js = fp.read()
+    begin, end = '/* LIKE_SHARED_BEGIN */', '/* LIKE_SHARED_END */'
+    if request_js.count(begin) != 1 or request_js.count(end) != 1:
+        sys.exit('请求脚本缺少唯一的 LIKE_SHARED 标记')
+    shared = response_js[response_js.index('function biliLikeWire('):response_js.index('async function biliLikeFrame(')]
+    if 'function biliLikeCache(' not in shared or 'function biliDetailFrames(' not in shared:
+        sys.exit('视频详情点赞处理函数不完整')
+    generated = request_js.split(begin)[0] + begin + '\n' + shared.rstrip() + '\n  ' + end + request_js.split(end)[1]
+    if generated != request_js:
+        with open(request_file, 'w', encoding='utf-8') as fp:
+            fp.write(generated)
+
+    req_url = MY + '/bilibili.protobuf.request.js'
     pb_url = MY + '/bilibili.protobuf.response.js'
     def like_args(line):
+        if req_url in line and 'type=http-request' in line:
+            if 'argument="{' not in line:
+                sys.exit('请求脚本参数格式变化，请检查点赞参数')
+            return line.replace(req_url, req_url + '?v=like3', 1).replace('argument="{',
+                'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
         if pb_url not in line:
             return line
         if 'argument="{' not in line:
@@ -172,7 +196,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v2'
+    build = f'{stamp}.like-v3'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})

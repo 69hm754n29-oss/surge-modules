@@ -48,8 +48,10 @@ out = [
     '#!system=ios',
     f'#!version={version()}',
 ]
+# Loon 的 hostname 是 plain 写法，Surge 模块里不带操作符会 override 本体与下方模块的 MITM 表，必须转 %APPEND%
+mitm = [re.sub(r'^(hostname\s*=\s*)(?!%APPEND%|%INSERT%)', r'\1%APPEND% ', l) for l in ns.get('mitm', [])]
 for sec, body in (('Rule', ns.get('rule', [])), ('URL Rewrite', url_rw), ('Map Local', map_local),
-                  ('Script', script_lines), ('MITM', ns.get('mitm', []))):
+                  ('Script', script_lines), ('MITM', mitm)):
     if body:
         out += ['', f'[{sec}]'] + body
 open(OUT, 'w').write('\n'.join(out) + '\n')

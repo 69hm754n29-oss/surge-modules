@@ -207,7 +207,12 @@ function biliLikeWire(raw, route, fx) {
   // MainListReply.effects(12).preloading(1). 仅在列表里有评论、游标或已有预下载描述时处理。
   // 必须和点赞成功 JSON 的 suc_pic 完全相同；iOS 以 URL 定位本地 SVGA。
   if (route==='reply.v1.Reply/MainList') {
-    if (!parts(raw).some(f=>f.wt===2 && [1,2,3,4,5,6,12,14].includes(f.num))) return raw;
+    try{console.log('[BILI-COMMENT] MainList commentPlay='+fx.commentPlay+' fx.video='+fx.video+
+      ' marker='+!!fx.commentPlay);}catch(_){}
+    if (!parts(raw).some(f=>f.wt===2 && [1,2,3,4,5,6,12,14].includes(f.num))) {
+      try{console.log('[BILI-COMMENT] MainList bail=no-fields');}catch(_){}
+      return raw;
+    }
     const commentSrc=fx.commentPlay ? ascii(fx.video+'?bili_comment_play=7') : video;
     return descend(raw,[12],v=>set(v,1,commentSrc),true);
   }
@@ -236,6 +241,8 @@ function biliLikeCache(n,olderRequest=false) {
     const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
     if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
     fx.commentPlay=norm(arg.commentCDN)==='i0.hdslb.com' && fx.video.startsWith('https://i0.hdslb.com/');
+    try{const note='[BILI-COMMENT] cache commentCDN='+norm(arg.commentCDN)+' commentPlay='+fx.commentPlay+' fx.video='+fx.video;
+      if (globalThis.__biliCommentDiag!==note){globalThis.__biliCommentDiag=note;console.log(note);}}catch(_){}
     return fx;
   } catch (_) { return null; }
 }

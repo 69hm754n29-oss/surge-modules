@@ -93,6 +93,8 @@
     return concat(items);
   }
   async function run(){
+    try{console.log('[BILI-COMMENT] comment-play url='+String($request.url||'').split('?')[0]+
+      ' marker='+String($request.url||'').includes('bili_comment_play=7')+' status='+$response.status);}catch(_){}
     const status=Number($response.status);
     if (String($request.method||'GET').toUpperCase()!=='GET' || ![200,206].includes(status)) return;
     const body=$response.body;

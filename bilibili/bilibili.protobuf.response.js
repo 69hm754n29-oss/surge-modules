@@ -136,9 +136,12 @@ function biliLikeWire(raw, route, fx) {
     let found=false, dirty=false;
     for (const f of parts(a)) {
       if (Array.isArray(key) ? !key.includes(f.num) : key!==f.num) { chunks.push(f.raw); continue; }
-      if (f.wt!==2) throw Error('type changed');
+      // 一个新版本的同级组件不能让其他合法的按钮一起回退。
+      if (f.wt!==2) { if (create) throw Error('type changed'); chunks.push(f.raw); continue; }
       found=true;
-      const next=descend(f.value,path.slice(1),fn,create);
+      let next;
+      try { next=descend(f.value,path.slice(1),fn,create); }
+      catch (e) { if (create) throw e; next=f.value; }
       if (next===f.value) chunks.push(f.raw);
       else { chunks.push(field(f.num,2,next)); dirty=true; }
     }
@@ -153,10 +156,41 @@ function biliLikeWire(raw, route, fx) {
   const cut = a => set(a,2,video);
   function button(a) {
     const fs=parts(a);
-    // KingPos.type=LIKE (1), extend.like=6. 不碰踩、投币、收藏或三连。
-    if (!fs.some(f=>f.num===3 && f.wt===0 && f.value===1) ||
-        fs.some(f=>f.num===7 || (f.num===1 && f.value))) return a;
+    // 缺省 type 时仅接受有明确 like oneof 的按钮；不推断其他按钮的类别。
+    const types=fs.filter(f=>f.num===3);
+    const like=types.length ? types.every(f=>f.wt===0 && f.value===1) :
+      fs.some(f=>f.num===6 && f.wt===2);
+    if (!like || fs.some(f=>f.num===7 || (f.num===1 && f.value))) return a;
     return descend(a,[6],cut,true);
+  }
+  function detail(view) {
+    // ViewReply.tab → introduction.modules → king_position → king_pos/extend。
+    return descend(view,[5,1,2,2],mod=>{
+      const position=bar=>descend(bar,[[1,2]],button);
+      const result=descend(mod,[4],position);
+      if (result!==mod) return result;
+      // 仅在明确标为 KING_POSITION 的模块内兼容变更的容器号；
+      // 第二道检查是同一个按钮同时存在 LIKE 的 type 和 like 扩展。
+      const fields=parts(mod);
+      if (!fields.some(f=>f.num===1 && f.wt===0 && f.value===5)) return mod;
+      for (const child of fields) {
+        if (child.wt!==2 || child.num===4) continue;
+        try {
+          const anchored=parts(child.value).some(f=>{
+            if (f.wt!==2 || (f.num!==1 && f.num!==2)) return false;
+            const b=parts(f.value);
+            return b.some(x=>x.num===3 && x.value===1) && b.some(x=>x.num===6 && x.wt===2);
+          });
+          if (anchored) return descend(mod,[child.num],position);
+        } catch (_) { /* not the native action row */ }
+      }
+      return mod;
+    });
+  }
+  function legacy(view) {
+    // 旧详情的用户装扮和已下发的图标动画字段保持一致，不新增图标或改点赞结果。
+    const withGarb=descend(view,[36],v=>set(v,1,video),true);
+    return descend(withGarb,[58],v=>set(v,3,video));
   }
   function stat(a) {
     // ModuleStat.like_info.animation.proc + like_icon_id；is_like 属于另一个字段。
@@ -166,9 +200,12 @@ function biliLikeWire(raw, route, fx) {
     const r=descend(a,[[9,21]],stat);
     return descend(r,[20,1],stat);
   }
-  if (route==='viewunite.v1.View/View') return descend(raw,[5,1,2,2,4,[1,2]],button);
+  if (route==='viewunite.v1.View/View') return detail(raw);
   if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
-  if (route==='view.v1.View/View') return descend(raw,[36],v=>set(v,1,video),true);
+  // StoryReply.storyCardWrappers[].videoCard.viewContent，绝不改 playData。
+  if (route==='viewunite.v1.View/Story') return descend(raw,[1,1,2],detail);
+  if (route==='view.v1.View/View') return legacy(raw);
+  if (route==='view.v1.View/FeedView') return descend(raw,[1,1],v=>v.length ? legacy(v) : v);
   if (route.startsWith('dynamic.v2.Dynamic/')) return descend(raw,route.endsWith('Personal')?[1,3]:[1,1,3],dynModule);
   return raw;
 }
@@ -186,13 +223,67 @@ function biliLikeCache(n) {
     return fx;
   } catch (_) { return null; }
 }
+// Native video detail. 仅重封被改动的帧，尾帧和其他帧原样保留。
+async function biliDetailFrames(n, next, route, fx, extra) {
+  const input=n.response.bodyBytes;
+  if (!input || input.length<5 || typeof input.subarray!=='function') return;
+  const segments=[];
+  for (let i=0; i<input.length;) {
+    if (i+5>input.length || segments.length>=64) return;
+    const flag=input[i], len=input[i+1]*16777216+input[i+2]*65536+input[i+3]*256+input[i+4];
+    const end=i+5+len;
+    if (end>input.length || ![0,1,128].includes(flag)) return;
+    segments.push(input.subarray(i,end)); i=end;
+  }
+  let replaced=false, ran=false;
+  const chunks=[];
+  for (const frame of segments) {
+    if (frame[0]===128 || frame.length===5) { chunks.push(frame); continue; }
+    let raw=frame.subarray(5);
+    if (frame[0]===1) {
+      try { raw=he(raw); } catch (_) { chunks.push(frame); continue; }
+    }
+    if (!raw || !raw.length || typeof raw.subarray!=='function') { chunks.push(frame); continue; }
+    let base=raw;
+    if (!extra && !ran) {
+      // 不让已知字段的旧解码器失败导致整个装扮逻辑被跳过。
+      ran=true; n.response.bodyBytes=raw;
+      try { await next(); base=n.response.bodyBytes || raw; }
+      catch (_) { base=raw; P.debug('[BiliLike v2] fallback: original view'); }
+    }
+    let out=base;
+    try {
+      out=biliLikeWire(base,route,fx);
+      if (out===base && base!==raw) {
+        // 某些版本的上游序列化会丢掉旧 schema 不认识的模块。只有原包确有可改按钮才回退。
+        const direct=biliLikeWire(raw,route,fx);
+        if (direct!==raw) out=direct;
+      }
+    } catch (_) { P.debug('[BiliLike v2] unknown video layout'); }
+    if (out===raw) { chunks.push(frame); continue; }
+    const result=new Uint8Array(out.length+5);
+    new DataView(result.buffer).setUint32(1,out.length,false); result.set(out,5);
+    chunks.push(result); replaced=true;
+  }
+  if (!replaced) { if (ran) n.response.bodyBytes=input; return; }
+  if (chunks.length===1) { n.response.bodyBytes=chunks[0]; return; }
+  const joined=new Uint8Array(chunks.reduce((s,x)=>s+x.length,0)); let pos=0;
+  for (const chunk of chunks) { joined.set(chunk,pos); pos+=chunk.length; }
+  n.response.bodyBytes=joined;
+}
 async function biliLikeFrame(n,next) {
-  const match=/\/bilibili\.app\.(viewunite\.v1\.View\/(?:View|ArcRefresh)|view\.v1\.View\/View|dynamic\.v2\.Dynamic\/Dyn(?:All|Video)(?:Personal)?)$/.exec(n.request.url);
+  const path=String(n.request.url||'').split('?')[0];
+  const match=/\/bilibili\.app\.(viewunite\.v1\.View\/(?:View|ArcRefresh|Story)|view\.v1\.View\/(?:View|FeedView)|dynamic\.v2\.Dynamic\/Dyn(?:All|Video)(?:Personal)?)$/.exec(path);
   if (!match) return Dn(n,next);
   const route=match[1], fx=biliLikeCache(n);
-  // 关闭 CDN 时多出的三条动态路由、以及视频刷新，只需要动画；不触发上游 CDN 替换。
-  const onlyLike=route.endsWith('/ArcRefresh') || (route.startsWith('dynamic.') && !route.endsWith('/DynAll') &&
-    !n.argument.optimizeCdn && n.argument.likeEffect !== undefined);
+  if (route.startsWith('view')) {
+    const extra=!route.endsWith('/View');
+    if (!fx && extra) return;
+    // 仅规范化脚本本地分发路径，不发送任何请求。
+    if (n.request.url!==path) n.request=Object.assign(Object.create(n.request),{url:path});
+    return fx ? biliDetailFrames(n,next,route,fx,extra) : Dn(n,next);
+  }
+  const onlyLike=!route.endsWith('/DynAll') && !n.argument.optimizeCdn && n.argument.likeEffect!==undefined;
   if (!fx) return onlyLike ? undefined : Dn(n,next);
   return Dn(n,async()=>{
     if (!onlyLike) await next();

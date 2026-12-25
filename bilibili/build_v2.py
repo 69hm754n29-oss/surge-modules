@@ -141,13 +141,18 @@ def main():
             part = dyn + r'(?:AllPersonal|Video(?:Personal)?)|'
             if part not in line:
                 sys.exit('上游 CDN 动态匹配已改变，请检查是否重叠')
-            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like1', 1)
+            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like2', 1)
         if line.startswith('bilibili.protobuf ='):
             line = line.replace(dyn + 'All|', dyn + r'(?:All|Video)(?:Personal)?|', 1)
             old = r'view(?:unite)?\.v1\.View\/(?:View|RelatesFeed|AIRelateAsync)'
             if old in line and 'ArcRefresh' not in line:
-                line = line.replace(old, old + r'|viewunite\.v1\.View\/ArcRefresh', 1)
-        return line.replace(pb_url, pb_url + '?v=like1', 1).replace('argument="{',
+                # 兼容预加载/连播返回的内层 ViewReply，严格限定在详情接口。
+                views = (r'view(?:unite)?\.v1\.View\/View(?:\?[^\s]*)?'
+                         r'|view(?:unite)?\.v1\.View\/(?:RelatesFeed|AIRelateAsync)'
+                         r'|viewunite\.v1\.View\/(?:ArcRefresh|Story)(?:\?[^\s]*)?'
+                         r'|view\.v1\.View\/FeedView(?:\?[^\s]*)?')
+                line = line.replace(old, views, 1)
+        return line.replace(pb_url, pb_url + '?v=like2', 1).replace('argument="{',
             'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
     secs['Script'] = [like_args(line) for line in secs['Script']]
 
@@ -167,7 +172,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v1'
+    build = f'{stamp}.like-v2'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})

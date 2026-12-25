@@ -99,6 +99,36 @@ async function test(){
   assert.deepEqual(await reply(VIEW,view,store,'主题','98'),baseline);
   assert.deepEqual(get(await reply(REFRESH,block(1,num(1,7)),store),5,2).map(String),[video]);
   assert.deepEqual(get(await reply('view.v1.View/View',num(500,1),store),36,1).map(String),[video]);
+  // 同一个点赞组件也可能由预加载卡片、旧详情或新的组件布局提供。
+  assert.deepEqual(await reply(VIEW+'?prefetch=1',view,store),changed);
+  const legacy=cat(block(36,block(2,'toast')),block(58,block(1,'icon')));
+  const feed=await reply('view.v1.View/FeedView',wrap([1,1],legacy),store);
+  assert.deepEqual(get(feed,1,1,36,1).map(String),[video]);
+  assert.deepEqual(get(feed,1,1,36,2).map(String),['toast']);
+  assert.deepEqual(get(feed,1,1,58,1).map(String),['icon']);
+  assert.deepEqual(get(feed,1,1,58,3).map(String),[video]);
+  const story=wrap([1,1],cat(block(1,'keep'),block(2,view)));
+  const card=await reply('viewunite.v1.View/Story',story,store,'99','0',true);
+  assert.deepEqual(get(card,1,1,2,...buttonPath,6,2).map(String),[video]);
+  assert.deepEqual(get(card,1,1,1).map(String),['keep']);
+  const sparse=wrap(buttonPath,block(6,''));
+  assert.deepEqual(get(await reply(VIEW,sparse,store),...buttonPath,6,2).map(String),[video]);
+  const mod=cat(num(1,5),block(90,king));
+  const newLayout=wrap([5,1,2,2],mod);
+  assert.deepEqual(get(await reply(VIEW,newLayout,store),5,1,2,2,90,1,6,2).map(String),[video]);
+  const multi=wrap([5,1,2],cat(block(2,block(4,Buffer.from([0xff]))),block(2,block(4,king))));
+  const siblings=get(await reply(VIEW,multi,store),5,1,2,2);
+  assert.deepEqual(get(siblings[0],4),[Buffer.from([0xff])]);
+  assert.deepEqual(get(siblings[1],4,1,6,2).map(String),[video]);
+  function frame(data,flag=0) { const h=Buffer.alloc(5); h[0]=flag; h.writeUInt32BE(data.length,1);return cat(h,data); }
+  const trail=frame(Buffer.from('grpc-status: 0\r\n'),128);
+  const url='https://grpc.biliapi.net/bilibili.app.'+VIEW;
+  const two=cat(frame(zlib.gzipSync(view),1),frame(sparse),trail);
+  const wrapped=await run(protobuf,url,argsFor(url,'99','0'),new Uint8Array(two),store);
+  const wire=Buffer.from(wrapped.done.body);
+  assert.ok(wire.subarray(-trail.length).equals(trail));
+  assert.equal(wire.toString().split(video).length-1,2);
+  console.log('PASS like-v2: preload + legacy + variant + independent siblings + multiple frames with trailers.');
   for(const suffix of ['All','AllPersonal','Video','VideoPersonal']) {
     const path=suffix.endsWith('Personal')?[1,3,9]:[1,1,3,9];
     const route='dynamic.v2.Dynamic/Dyn'+suffix;

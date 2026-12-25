@@ -200,6 +200,12 @@ function biliLikeWire(raw, route, fx) {
     const r=descend(a,[[9,21]],stat);
     return descend(r,[20,1],stat);
   }
+  // MainListReply.effects(12).preloading(1). 仅在列表里有评论、游标或已有预下载描述时处理。
+  // 必须和点赞成功 JSON 的 suc_pic 完全相同；iOS 以 URL 定位本地 SVGA。
+  if (route==='reply.v1.Reply/MainList') {
+    if (!parts(raw).some(f=>f.wt===2 && [1,2,3,4,5,6,12,14].includes(f.num))) return raw;
+    return descend(raw,[12],v=>set(v,1,video),true);
+  }
   if (route==='viewunite.v1.View/View') return detail(raw);
   if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
   // StoryReply.storyCardWrappers[].videoCard.viewContent，绝不改 playData。
@@ -277,6 +283,11 @@ async function biliDetailFrames(n, next, route, fx, extra) {
 }
 async function biliLikeFrame(n,next) {
   const path=String(n.request.url||'').split('?')[0];
+  if (path.endsWith('/bilibili.main.community.reply.v1.Reply/MainList')) {
+    const opts=(typeof $argument==='object' && $argument) || n.argument || {};
+    const cached=String(opts.commentLike)==='1' && biliLikeCache(n);
+    return cached ? biliDetailFrames(n,next,'reply.v1.Reply/MainList',cached,false) : Dn(n,next);
+  }
   const match=/\/bilibili\.app\.(viewunite\.v1\.View\/(?:View|ArcRefresh|Story)|view\.v1\.View\/(?:View|FeedView)|dynamic\.v2\.Dynamic\/Dyn(?:All|Video)(?:Personal)?)$/.exec(path);
   if (!match) return Dn(n,next);
   const route=match[1], fx=biliLikeCache(n);

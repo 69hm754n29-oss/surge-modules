@@ -49,7 +49,7 @@ async function preload(setting,theme,store,fetch,object=false,other={}) {
   return run(skin,url,arg,'{"code":0,"data":{"keep":123}}',store,fetch);
 }
 async function reply(route,payload,store,setting='99',theme='0',gzip=false,object=false) {
-  const url='https://grpc.biliapi.net/bilibili.app.'+route;
+  const url='https://grpc.biliapi.net/bilibili.'+(route==='reply.v1.Reply/MainList'?'main.community.':'app.')+route;
   const arg=argsFor(url,setting,theme), body=gzip?zlib.gzipSync(payload):payload;
   const head=Buffer.alloc(5);head[0]=+gzip;head.writeUInt32BE(body.length,1);
   const {done,calls}=await run(protobuf,url,object?JSON.parse(arg):arg,new Uint8Array(cat(head,body)),store);
@@ -125,6 +125,38 @@ async function test(){
   const comment=num(1002,745);
   assert.deepEqual(await directReply(comment,store,'99','0',{comment:true}),await directReply(comment,store,'0','0',{comment:true}));
   console.log('PASS like-v3: direct View response, previous and current module parameters, disabled/missing/malformed cache, comment untouched.');
+  const main='reply.v1.Reply/MainList', mockComment=cat(num(1,55),num(9,217),block(88,'nested'));
+  const listing=cat(block(1,num(1,78)),block(2,mockComment),block(12,cat(block(1,'old'),num(87,9))),block(11,'ad'));
+  const listResult=await directReply(listing,store,'99','0',{comment:true,gz:true,object:true});
+  assert.deepEqual(listResult,await reply(main,listing,store,'主题','99',true));
+  assert.deepEqual(get(listResult,12,1).map(String),[video]);
+  assert.deepEqual(get(listResult,2),[mockComment]);
+  assert.deepEqual(get(listResult,12,87),[9]);assert.deepEqual(get(listResult,11),[]);
+  assert.deepEqual(get(await reply(main,block(2,mockComment),store),12,1).map(String),[video]);
+  assert.deepEqual(get(await directReply(listing,store,'0','0',{comment:true}),12,1).map(String),['old']);
+  const action='https://api.bilibili.com/x/v2/reply/action';
+  const effectScript=new vm.Script(src('comment-like.js'));
+  function click(body,form='action=1',option='99',status=200,object=false,method='POST') {
+    const results=[],url=action+'?build=92500100';
+    const args=argsFor(url,option,'99');
+    effectScript.runInNewContext({$request:{url,method,body:form},$response:{body,status},$argument:object?JSON.parse(args):args,
+      $persistentStore:{read:k=>store[k]},$done:x=>results.push(x)},{timeout:2000});
+    assert.equal(results.length,1); return results[0].body || body;
+  }
+  const typical='{"code":0,"message":"0","ttl":1}';
+  assert.ok(argsFor(action,'99','0'));
+  for(const data of [typical,'{"code":0,"data":null}','{"code":0,"data":{}}','{"code":0,"data":{"suc_pic":"old","is_folded_reply":1}}']) {
+    const ok=click(data);assert.equal(JSON.parse(ok).data.suc_pic,video);
+    assert.equal(click(data,'action=0'),data);assert.equal(click(data,'action=1','0'),data);
+    assert.equal(click(data,'action=1','no-such'),data);assert.equal(click(data,'action=1','99',403),data);
+    assert.equal(click(data,'action=1','99',200,false,'GET'),data);
+    assert.equal(click(ok),ok);
+  }
+  const big='{"code":0,"note":"data","data":{"other":{"suc_pic":"keep"},"id":9876543210123456789}}';
+  const out=click(big,'','主题',200,true);assert.ok(out.includes('9876543210123456789'));
+  assert.equal(JSON.parse(out).data.other.suc_pic,'keep');assert.equal(JSON.parse(out).data.suc_pic,video);
+  for(const data of ['oops','{"code":-101,"data":{}}','{"code":0,"data":{"action":0}}','{"code":0,"data":[]}']) assert.equal(click(data),data);
+  console.log('PASS like-v4: MainList direct and normal path, native preloading, comment success, unlike/error/default and 64-bit fields.');
   assert.deepEqual(get(changed,...buttonPath,6,1).map(String),['triple']);
   assert.deepEqual(get(changed,...buttonPath,6,95),[10]);
   assert.deepEqual(get(changed,3,2),get(baseline,3,2));

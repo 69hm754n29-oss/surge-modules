@@ -75,8 +75,8 @@ var G=n=>async(e,t)=>{let i=r=>async()=>{let o=r===n.length?t:n[r];if(o)return a
   } catch (_) { return buf; }
 }
 
-// View 在「优化评论区加载」开启时由本脚本直接返回，不会再经过响应规则。
-// 只处理取回的详情，评论 MainList 路由、网络请求和原有净化逻辑保持不变。
+// 开启「优化评论区加载」时，View 和 MainList 都在这里直接返回。
+// 只处理取回的详情及评论预加载字段，网络请求和原有净化逻辑保持不变。
 const biliDirectView = (() => {
   const he=F, P=B;
   /* LIKE_SHARED_BEGIN */
@@ -204,6 +204,12 @@ function biliLikeWire(raw, route, fx) {
     const r=descend(a,[[9,21]],stat);
     return descend(r,[20,1],stat);
   }
+  // MainListReply.effects(12).preloading(1). 仅在列表里有评论、游标或已有预下载描述时处理。
+  // 必须和点赞成功 JSON 的 suc_pic 完全相同；iOS 以 URL 定位本地 SVGA。
+  if (route==='reply.v1.Reply/MainList') {
+    if (!parts(raw).some(f=>f.wt===2 && [1,2,3,4,5,6,12,14].includes(f.num))) return raw;
+    return descend(raw,[12],v=>set(v,1,video),true);
+  }
   if (route==='viewunite.v1.View/View') return detail(raw);
   if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
   // StoryReply.storyCardWrappers[].videoCard.viewContent，绝不改 playData。
@@ -281,10 +287,13 @@ async function biliDetailFrames(n, next, route, fx, extra) {
 }
   /* LIKE_SHARED_END */
   return async function(n,next) {
-    const fx=biliLikeCache(n,true);
-    if (!fx) return v(n,next);
-    return biliDetailFrames(n,next,'viewunite.v1.View/View',fx,false);
+    const comment=n.request.url.endsWith('/bilibili.main.community.reply.v1.Reply/MainList');
+    // 未更新到 v4 的旧模块没有评论动作回包规则，避免只预载不播放。
+    const fx=biliLikeCache(n,!comment);
+    const opts=(typeof $argument==='object' && $argument) || n.argument || {};
+    if (!fx || (comment && String(opts.commentLike)!=='1')) return v(n,next);
+    return biliDetailFrames(n,next,comment?'reply.v1.Reply/MainList':'viewunite.v1.View/View',fx,false);
   };
 })();
 
-var M=new Y({matchPath:gt});M.post("viewunite.v1.View/View",ct,biliDirectView,St);M.post("v1.Reply/MainList",ct,v,qt);var ft=new X;ft.use(ht).use(bt).use(M.routes()).use(M.notFound());ft.run();
+var M=new Y({matchPath:gt});M.post("viewunite.v1.View/View",ct,biliDirectView,St);M.post("v1.Reply/MainList",ct,biliDirectView,qt);var ft=new X;ft.use(ht).use(bt).use(M.routes()).use(M.notFound());ft.run();

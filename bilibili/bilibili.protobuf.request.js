@@ -281,12 +281,11 @@ async function biliDetailFrames(n, next, route, fx, extra) {
 }
   /* LIKE_SHARED_END */
   return async function(n,next) {
-    const comment=n.request.url.endsWith('/bilibili.main.community.reply.v1.Reply/MainList');
-    // 未更新到 v4 的旧模块没有评论动作回包规则，避免只预载不播放。
-    const fx=biliLikeCache(n,!comment);
-    const opts=(typeof $argument==='object' && $argument) || n.argument || {};
-    if (!fx || (comment && String(opts.commentLike)!=='1')) return v(n,next);
-    return biliDetailFrames(n,next,comment?'reply.v1.Reply/MainList':'viewunite.v1.View/View',fx,false);
+    // MainList 只走上游净化（purifyComment），不做点赞注入。
+    if (n.request.url.endsWith('/bilibili.main.community.reply.v1.Reply/MainList')) return v(n,next);
+    const fx=biliLikeCache(n,true);
+    if (!fx) return v(n,next);
+    return biliDetailFrames(n,next,'viewunite.v1.View/View',fx,false);
   };
 })();
 

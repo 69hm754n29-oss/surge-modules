@@ -132,7 +132,7 @@ async function test(){
   const listing=cat(block(1,num(1,78)),block(2,mockComment),block(12,cat(block(1,'old'),num(87,9))),block(11,'ad'));
   const listResult=await directReply(listing,store,'99','0',{comment:true,gz:true,object:true});
   assert.deepEqual(listResult,await reply(main,listing,store,'主题','99',true));
-  const commentURL=process.argv.includes('--comment-play')?video+'?bili_comment_play=7':video;
+  const commentURL=process.argv.includes('--comment-play')?'https://i1.hdslb.com/bfs/garb/video.bin?bili_comment_play=7':video;
   assert.ok(!moduleText.includes('bili-comment-edge') && !moduleText.includes('bili-comment-fx/'));
   assert.deepEqual(get(listResult,12,1).map(String),[commentURL]);
   assert.deepEqual(get(listResult,2),[mockComment]);

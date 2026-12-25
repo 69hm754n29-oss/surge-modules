@@ -213,7 +213,7 @@ function biliLikeWire(raw, route, fx) {
       try{console.log('[BILI-COMMENT] MainList bail=no-fields');}catch(_){}
       return raw;
     }
-    const commentSrc=fx.commentPlay ? ascii(fx.video+'?bili_comment_play=7') : video;
+    const commentSrc=fx.commentPlay ? ascii(fx.commentVideo) : video;
     return descend(raw,[12],v=>set(v,1,commentSrc),true);
   }
   if (route==='viewunite.v1.View/View') return detail(raw);
@@ -241,6 +241,8 @@ function biliLikeCache(n,olderRequest=false) {
     const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
     if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
     fx.commentPlay=norm(arg.commentCDN)==='i0.hdslb.com' && fx.video.startsWith('https://i0.hdslb.com/');
+    // 评论动画走 i1 镜像换缓存键（App 缓存忽略 query）；fx.video 保持 i0 原 URL 供详情/动态用。
+    fx.commentVideo=fx.commentPlay ? 'https://i1.hdslb.com/'+fx.video.slice('https://i0.hdslb.com/'.length)+'?bili_comment_play=7' : fx.video;
     try{const note='[BILI-COMMENT] cache commentCDN='+norm(arg.commentCDN)+' commentPlay='+fx.commentPlay+' fx.video='+fx.video;
       if (globalThis.__biliCommentDiag!==note){globalThis.__biliCommentDiag=note;console.log(note);}}catch(_){}
     return fx;

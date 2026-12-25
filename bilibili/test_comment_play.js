@@ -25,13 +25,18 @@ function fixture(){
   return {src,encoded:zlib.deflateSync(Buffer.concat([Buffer.from([10,1,50,18,4,24,20,32,12,34,84]),src]))};
 }
 async function test(){
-  assert.ok(pattern.test(url));assert.ok(pattern.test(origin)); // 诊断版放宽：无 marker 也观察，脚本内原样返回assert.ok(!pattern.test(url.replace('.bin','.png')));
+  assert.ok(pattern.test(url));assert.ok(pattern.test(origin)); // 无 marker 也观察，脚本内原样返回
+  const mirror='https://i1.hdslb.com/bfs/garb/item/test.bin?bili_comment_play=7';
+  assert.ok(pattern.test(mirror));assert.ok(pattern.test(mirror.split('?')[0]));
+  assert.ok(!pattern.test(mirror.replace('i1.','i2.')));assert.ok(!pattern.test(url.replace('.bin','.png')));
   const {src,encoded}=fixture(); const out=await run(encoded);
   assert.equal(out.headers['Content-Type'],'application/octet-stream');
   assert.ok(!out.headers['Content-Length']&&!out.headers.ETag);
   const decoded=zlib.inflateSync(out.body);
   const expected=Buffer.concat([Buffer.from([10,1,50,18,4,24,20,32,14,34,88,18,0]),src,Buffer.from([18,0])]);
   assert.ok(decoded.equals(expected),'original display frames must be preserved bit for bit');
+  const mirrored=await run(encoded,{url:mirror});
+  assert.ok(zlib.inflateSync(mirrored.body).equals(expected),'i1 mirror marker URL must get rest frames');
   const whole=await run(encoded,{status:206,headers:{'content-range':`bytes 0-${encoded.length-1}/${encoded.length}`}});
   assert.ok(zlib.inflateSync(whole.body).equals(expected));
   assert.equal(whole.headers['content-range'],`bytes 0-${whole.body.length-1}/${whole.body.length}`);

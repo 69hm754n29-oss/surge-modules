@@ -106,7 +106,8 @@
     }
     const fx=JSON.parse($persistentStore.read('bili_like_v1')||'null');
     if(!fx || !/^https:\/\/i0\.hdslb\.com\/bfs\/garb\/(?:[\w-]+\/)*[\w-]+\.(?:bin|svga)$/.test(fx.video))return;
-    if($request.url!==fx.video+'?bili_comment_play=7')return;
+    const mirror='https://i1.hdslb.com/'+fx.video.slice('https://i0.hdslb.com/'.length)+'?bili_comment_play=7';
+    if($request.url!==mirror && $request.url!==fx.video+'?bili_comment_play=7')return;
     const payload=await codec(body,true);
     const output=await codec(wrapOriginal(payload),false);
     const next={};

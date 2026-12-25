@@ -17,10 +17,11 @@
         typeof fx.video!=='string' || !/^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(fx.video)) {
       diag('bail=fx fx='+(fx?'token-match='+(fx.token===token)+' id='+fx.id+' video='+fx.video:'null')); return;
     }
-    // 独立的真实 CDN 缓存键。未匹配或不支持时直接得到原文件。
+    // App 缓存键忽略 query，只加 marker 不会重新下载；改走 i1 镜像域名换缓存键，
+    // 逼 App 重新下载并被 comment-play 拦截加 rest 帧。fx.video 本身不改。
     const marker=norm(arg.commentCDN)==='i0.hdslb.com' && fx.video.startsWith('https://i0.hdslb.com/');
-    if (marker) fx.video+='?bili_comment_play=7';
-    diag('fx.video='+fx.video+' commentCDN='+norm(arg.commentCDN)+' marker='+marker);
+    const sucPic=marker ? 'https://i1.hdslb.com/'+fx.video.slice('https://i0.hdslb.com/'.length)+'?bili_comment_play=7' : fx.video;
+    diag('fx.video='+fx.video+' suc_pic='+sucPic+' commentCDN='+norm(arg.commentCDN)+' marker='+marker);
     if ($response.status!=null && Number($response.status)!==200) { diag('bail=status '+$response.status); return; }
     const raw=$response.body;
     if (typeof raw!=='string' || raw.length>131072) { diag('bail=body type='+typeof raw+' len='+(raw&&raw.length)); return; }
@@ -33,9 +34,9 @@
     if (!root || root.code!==0 || (root.data!=null && (typeof root.data!=='object' || Array.isArray(root.data)))) { diag('bail=root code='+(root&&root.code)); return; }
     const data=root.data || {};
     diag('data.action='+data.action+' orig-suc_pic='+data.suc_pic);
-    if ((data.action!=null && String(data.action)!=='1') || data.suc_pic===fx.video) { diag('bail=data'); return; }
+    if ((data.action!=null && String(data.action)!=='1') || data.suc_pic===sucPic) { diag('bail=data'); return; }
     // 只替换目标键值或追加一个键，不重编码回包中的 64 位数字。
-    const media=JSON.stringify(fx.video);
+    const media=JSON.stringify(sucPic);
     function member(key,base) {
       const re=/"(?:\\.|[^"\\])*"|[{}\[\]]/g; re.lastIndex=base;
       let depth=0, piece;
@@ -66,7 +67,7 @@
         if (prev) result=raw.slice(0,p)+media+raw.slice(p+prev[0].length);
       }
     }
-    if (result && JSON.parse(result).data.suc_pic===fx.video) { diag('injected suc_pic marker='+marker); return {body:result}; }
+    if (result && JSON.parse(result).data.suc_pic===sucPic) { diag('injected suc_pic marker='+marker); return {body:result}; }
     diag('bail=no-result');
   }
   let patch;

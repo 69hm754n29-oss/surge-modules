@@ -6,6 +6,7 @@ echo '== bilibili (like-v1)'; python3 bilibili/build_v2.py
 node bilibili/test_banner_v2.js
 node bilibili/test_like_v1.js
 node bilibili/test_like_v1.js --no-cdn
+node bilibili/test_comment_edge.js
 for m in damai danmu didi tieba umetrip youtube xhs; do
   [ -f "$m/build.py" ] && { echo "== $m"; python3 "$m/build.py"; }
 done

@@ -14,6 +14,10 @@
     const fx=JSON.parse($persistentStore.read('bili_like_v1') || 'null');
     if (!fx || fx.token!==token || !(Number.isSafeInteger(fx.id) && fx.id>0) ||
         typeof fx.video!=='string' || !/^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(fx.video)) return;
+    if (String(arg.commentEdge)==='5') {
+      const file=/^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/(?:[\w-]+\/)*([\w-]+\.(?:bin|svga))$/i.exec(fx.video);
+      if (file) fx.video='https://api.bilibili.com/.well-known/bili-comment-fx/v5/'+fx.id+'-'+file[1];
+    }
     if ($response.status!=null && Number($response.status)!==200) return;
     const raw=$response.body;
     if (typeof raw!=='string' || raw.length>131072) return;

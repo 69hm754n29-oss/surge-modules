@@ -204,7 +204,7 @@ function biliLikeWire(raw, route, fx) {
   // 必须和点赞成功 JSON 的 suc_pic 完全相同；iOS 以 URL 定位本地 SVGA。
   if (route==='reply.v1.Reply/MainList') {
     if (!parts(raw).some(f=>f.wt===2 && [1,2,3,4,5,6,12,14].includes(f.num))) return raw;
-    return descend(raw,[12],v=>set(v,1,video),true);
+    return descend(raw,[12],v=>set(v,1,fx.commentURL ? ascii(fx.commentURL) : video),true);
   }
   if (route==='viewunite.v1.View/View') return detail(raw);
   if (route==='viewunite.v1.View/ArcRefresh') return descend(raw,[5],cut,true);
@@ -230,6 +230,10 @@ function biliLikeCache(n,olderRequest=false) {
     if (!token || token==='0') return;
     const valid=u=>typeof u==='string' && /^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/[\w./-]+\.(?:bin|svga)$/i.test(u);
     if (!fx || token!==fx.token || !Number.isSafeInteger(fx.id) || fx.id<1 || !valid(fx.video) || !valid(fx.dynamic)) return;
+    if (String(arg.commentEdge)==='5') {
+      const file=/^https:\/\/i\d+\.hdslb\.com\/bfs\/garb\/(?:[\w-]+\/)*([\w-]+\.(?:bin|svga))$/i.exec(fx.video);
+      if (file) fx.commentURL='https://api.bilibili.com/.well-known/bili-comment-fx/v5/'+fx.id+'-'+file[1];
+    }
     return fx;
   } catch (_) { return null; }
 }

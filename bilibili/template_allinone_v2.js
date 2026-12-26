@@ -2,7 +2,7 @@
  * 两个来源各自独立作用域、独立 $argument、独立 $done；只有这里调用一次原生 $done。
  * 不含 Biliverse Enhanced：首页标签固定为「推荐 + 热门」。
  */
-const BILI_BUILD = '/*__BILI_BUILD__*/';
+// 构建日期：/*__BILI_BUILD__*/
 const BILI_SOURCES = /*__BILI_SOURCES__*/;
 const GARB_DB = null;  // 只有皮肤脚本里有数据，主脚本为 null
 const nativeReq = $request;
@@ -564,6 +564,6 @@ async function applyCustomGarb(r) {
   if (/^\/x\/v2\/account\/mine(\/ipad)?$/.test(p)) { try { const m = (JSON.parse(r.body).data || {}).mid; if (m) $persistentStore.write(String(m), 'bili_my_mid'); } catch (_) {} }
   if ((skinEnabled || spaceOn) && /^\/x\/v2\/space$/.test(p)) r = applySpace(r);
 
-  log.log('[Bili ' + BILI_BUILD + '] ' + p + ' ' + [runKK && '净化', runSkin && '皮肤'].filter(Boolean).join(' → '));
+  log.log('[Bili] ' + p + ' ' + [runKK && '净化', runSkin && '皮肤'].filter(Boolean).join(' → '));
   doneResponse(r);
 })().catch(e => { log.log('[Bili] 原样放行: ' + String(e)); nativeDone({}); });

@@ -3,7 +3,6 @@
 #!author=Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-26.tools5
 #!arguments=下载入口:"1",下载分享直链:"1"
 #!arguments-desc=两项可单独设置：1 开启，0 关闭。\n\n下载入口：在视频详情页和竖屏分享菜单中显示「下载分享」。\n下载分享直链：优先下载完整的 720P MP4，需片源支持。
 

@@ -33,7 +33,7 @@ MY_ARG = '首页标签={{{首页标签}}}&底部导航={{{底部导航}}}&创作
 MY_SCRIPTS = [
     'bili-play-trial = type=http-request,pattern=^https:\\/\\/grpc\\.biliapi\\.net\\/bilibili\\.app\\.playerunite\\.v1\\.Player\\/PlayViewUnite(?:\\?.*)?$,requires-body=1,binary-body-mode=1,max-size=-1,engine=webview,timeout=10,script-path=' + MY + '/bili-play-trial.js,argument="画质试用={{{画质试用}}}"',
     'bili-merge-json = type=http-response,pattern=^https?:\\/\\/(?:app\\.bilibili\\.com\\/x\\/(?:resource\\/show\\/tab\\/v2|v2\\/(?:account\\/(?:mine(?:\\/ipad)?|myinfo)|space))|api\\.bilibili\\.com\\/x\\/vip\\/(?:web\\/vip_center\\/combine|price\\/panel\\/lexi|top_panel_info))(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.allinone.js,argument="' + MY_ARG + '"',
-    'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js?v=like1,argument="' + MY_ARG + '&点赞特效={{{点赞特效}}}"',
+    'bili-skin = type=http-response,pattern=^https?:\\/\\/app\\.bilibili\\.com\\/x\\/resource\\/show\\/skin(?:\\?|$),requires-body=1,max-size=-1,timeout=20,engine=webview,script-path=' + MY + '/bilibili.skin.js,argument="' + MY_ARG + '&点赞特效={{{点赞特效}}}"',
 ]
 DROP_UPSTREAM_SCRIPTS = {'bilibili.skin'}  # 皮肤改用 ClydeTime，由 bili-skin 负责
 
@@ -162,7 +162,7 @@ def main():
         if req_url in line and 'type=http-request' in line:
             if 'argument="{' not in line:
                 sys.exit('请求脚本参数格式变化，请检查点赞参数')
-            return line.replace(req_url, req_url + '?v=like16', 1).replace('argument="{',
+            return line.replace('argument="{',
                 'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
         if pb_url not in line:
             return line
@@ -174,7 +174,7 @@ def main():
             part = dyn + r'(?:AllPersonal|Video(?:Personal)?)|'
             if part not in line:
                 sys.exit('上游 CDN 动态匹配已改变，请检查是否重叠')
-            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like16', 1)
+            return line.replace(part, '', 1)
         if line.startswith('bilibili.protobuf ='):
             line = line.replace(dyn + 'All|', dyn + r'(?:All|Video)(?:Personal)?|', 1)
             old = r'view(?:unite)?\.v1\.View\/(?:View|RelatesFeed|AIRelateAsync)'
@@ -185,7 +185,7 @@ def main():
                          r'|viewunite\.v1\.View\/(?:ArcRefresh|Story)(?:\?[^\s]*)?'
                          r'|view\.v1\.View\/FeedView(?:\?[^\s]*)?')
                 line = line.replace(old, views, 1)
-        line = line.replace(pb_url, pb_url + '?v=like16', 1).replace('argument="{',
+        line = line.replace('argument="{',
             'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",'
             '"airborneEnabled":"{{{空降助手}}}","bsbHost":"{{{空降助手域名}}}","bsbBackupHost":"{{{备用空降域名}}}",'
             '"bsbPolicy":"{{{空降助手策略}}}","seasonId":"{{{季编号}}}",', 1)
@@ -210,8 +210,7 @@ def main():
     if missing:
         sys.exit(f'占位符未声明：{missing}')
 
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v16'
+    build = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})
@@ -252,7 +251,6 @@ def main():
         '#!author=Minis / kokoryh / ClydeTime',
         '#!category=Minis',
         '#!system=ios',
-        f'#!version={build}.1',  # 仅模块文案更新，脚本版本保持原样
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
         '#!arguments-desc=' + r'\n'.join(help_lines),
         '',

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从上游自动生成「哔哩哔哩 · 增强 + 皮肤」合并模块。
+"""从上游自动生成「哔哩哔哩 · 综合增强」合并模块。
 上游：
   kokoryh/Sparkle  release/surge/module/bilibili.sgmodule、dist/bilibili.json.js
   ClydeTime/BiliBili  js/BiliBili.Modified.response.js
@@ -222,18 +222,43 @@ def main():
 
     # 模块
     up_desc = re.search(r'^#!desc=(.*)$', up['module'], re.M)
-    up_desc_args = re.search(r'^#!arguments-desc=(.*)$', up['module'], re.M)
+    # 每项单独维护。Surge 的参数说明只能占一行，换行用字面量反斜杠+n。
+    help_lines = [
+        '【首页与评论】',
+        '首页标签、底部导航：用 | 排序，如 推荐|热门 或 177|181。留空保持原样。',
+        '动态最常访问：auto 仅直播时显示，show 始终显示，hide 隐藏。',
+        '创作中心：1 显示，0 隐藏。',
+        '过滤置顶评论广告：1 开启，0 关闭。',
+        '',
+        '【装扮】',
+        '自定义装扮：填套装名或 ID、收藏集 ID 或 收藏集ID|主题名。留空沿用原配置，填 0 关闭。',
+        '加载动画、进度条、点赞特效：填部件 ID 或套装名。点赞特效也可填「主题」跟随装扮。',
+        '空间头图：填「主题」、卡名或图片地址。',
+        '单项留空或填 0 不替换。更换特效后重启哔哩哔哩。',
+        '',
+        '【播放】',
+        '空降助手：1 跳过已标记的赞助片段，0 关闭。',
+        '画质试用：1 开启，0 关闭。蜂窝网络也会请求高清，注意流量。',
+        '',
+        '【高级设置 · 一般无需修改】',
+        '屏蔽热搜、优化评论区加载、屏蔽P2P、优化CDN：填 # 关闭，恢复默认值开启。',
+        '自定义CDN、空降助手域名：只填主机名。多个备用空降域名用英文逗号分隔。',
+        '空降助手策略：默认直连。季编号：建议保留默认值。',
+        '日志等级：1 调试，2 信息，3 警告，4 错误，5 关闭。',
+    ]
     lines = [
-        '#!name=哔哩哔哩 · 增强 + 皮肤（自动更新）',
-        '#!desc=合并 kokoryh 增强与 ClydeTime 皮肤：去广告、评论区净化、首页标签与底栏可自选、我的页精简、皮肤与账户展示，并内置空降助手（sponsor 片段原生跳过）。每天自动跟随上游重新生成。',
+        '#!name=哔哩哔哩 · 综合增强',
+        '#!desc=净化首页和评论区，自定义导航与装扮，支持画质试用和跳过赞助片段。',
         '#!author=Minis / kokoryh / ClydeTime',
         '#!category=Minis',
         '#!system=ios',
-        f'#!version={build}',
+        f'#!version={build}.1',  # 仅模块文案更新，脚本版本保持原样
         '#!arguments=' + ','.join(f'{n}:"{v}"' for n, v in args),
-        '#!arguments-desc=画质试用：1 开启 / 0 关闭，PlayViewUnite 请求带试用标志，会员档位（4K/1080P60 等）在非会员账号下也能选到试看流。\\n空降助手：1 开启 / 0 关闭，普通投稿读取 SponsorBlock sponsor 片段走原生片头片尾定时跳过（已合并进增强脚本，勿再单独启用 OPED 类模块）。空降助手域名默认 bsb.prts.cc，备用空降域名默认 bsb-mesh01.mumudada.xyz（多个用逗号分隔），空降助手策略默认 DIRECT，季编号为原生跳过记录固定编号默认 33626。\\n首页标签/底部导航：用 | 分隔，可填名字或 id，例如 推荐|热门、177|181；留空保留服务器原样。\\n自定义装扮：主题。填装扮套装 id 或名字，或收藏集主题 id，或收藏集 id（自动取卡池里第一个主题），或「收藏集 id|主题名」例如 113552|闪耀；填 0 关闭皮肤脚本；留空走 ClydeTime/BoxJS 配置。\\n加载动画：可填加载动画部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n进度条：可填进度条部件 id、主题 id、收藏集 id 或套装 id/名字，留空或 0 不改。\\n点赞特效：普通视频下方单赞、动态列表。填 主题 跟随自定义装扮；也可填点赞部件 ID、主题 ID、商城套装 ID/名称、收藏集 ID 或 收藏集ID|主题名。留空或 0 保留原样；改后重启 B 站。\\n空间头图：留空或 0 不改（不覆盖 App 里自己设的头图）；填 主题 = 跟随自定义装扮主题自带空间头图；填套装/主题 id 或名字 = 用那个主题的空间头图；填 收藏集id|卡名 或 卡名 = 用收藏集那张卡的卡面；填 http 开头的图片地址 = 直接用该图。\\n\\n以下为上游参数说明：\\n' + (up_desc_args.group(1) if up_desc_args else ''),
+        '#!arguments-desc=' + r'\n'.join(help_lines),
         '',
     ]
+    if any(len(line.splitlines()) > 1 for line in lines):
+        sys.exit('模块头部不能含真实换行')
     for sec in order:
         body = list(secs[sec])
         if sec == 'Script':

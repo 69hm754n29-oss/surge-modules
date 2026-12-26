@@ -1,11 +1,11 @@
-#!name=B站工具合集（下载·空降）
-#!desc=合并下载分享入口、下载分享整片直链，两个功能独立开关，默认全部启用。空降助手已并入「哔哩哔哩 · 增强 + 皮肤」模块（同一 URL 只执行第一个匹配脚本，独立空降脚本会被增强脚本挡住），本模块不再提供空降。
+#!name=哔哩哔哩 · 下载分享
+#!desc=在视频分享菜单中添加「下载分享」，支持下载完整 MP4。
 #!author=Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-25.tools4
+#!version=2026-12-26.tools5
 #!arguments=下载入口:"1",下载分享直链:"1"
-#!arguments-desc=下载入口: 1 开启 / 0 关闭，在详情页和竖屏投稿分享菜单补「下载分享」。\n下载分享直链: 1 开启 / 0 关闭，原下载分享改为完整720P MP4直链。\n空降助手已并入「哔哩哔哩 · 增强 + 皮肤」模块，在该模块参数里开关。
+#!arguments-desc=两项可单独设置：1 开启，0 关闭。\n\n下载入口：在视频详情页和竖屏分享菜单中显示「下载分享」。\n下载分享直链：优先下载完整的 720P MP4，需片源支持。
 
 [Script]
 bili-download-entry = type=http-response,pattern=^https:\/\/api\.bilibili\.com\/x\/share\/channels\?,requires-body=1,max-size=-1,timeout=10,engine=webview,script-path=https://raw.githubusercontent.com/69hm754n29-oss/surge-modules/main/bilibili-tools/bili-download-entry.js,argument="enabled={{{下载入口}}}"

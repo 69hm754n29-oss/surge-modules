@@ -4,7 +4,8 @@
 
 | 模块 | 安装链接 | 上游 |
 |---|---|---|
-| 哔哩哔哩 · 增强 + 皮肤（自动更新） | `bilibili/bilibili.sgmodule`（会员福利横幅恢复） | kokoryh/Sparkle + ClydeTime/BiliBili |
+| 哔哩哔哩 · 综合增强 | `bilibili/bilibili.sgmodule` | kokoryh/Sparkle + ClydeTime/BiliBili |
+| 哔哩哔哩 · 下载分享 | `bilibili-tools/bili-tools.sgmodule` | 本地，无上游 |
 | YouTube 合并版（省内存） | `youtube-merged.sgmodule` | gholts/surge + Maasea/sgmodule |
 | 滴滴出行（no-resolve） | `didi-noresolve.sgmodule` | ifflagged/Romeo |
 | 百度贴吧去广告（no-resolve） | `tieba-noresolve.sgmodule` | app2smile/rules |

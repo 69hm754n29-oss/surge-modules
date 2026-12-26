@@ -1,8 +1,11 @@
 // B站会员画质试用：PlayViewUnite 请求侧改写
-// 把 PlayViewUniteReq.vod（VideoVod，field 1）的 field 11 置 1：
-// 服务端据此在响应 stream_list 里给会员档（4K / 1080P60 等）下发带地址的试看流，
-// 同时 vod_info.quality 会回显请求的 qn（之前是 80，视频切了也显示 1080P）。
-// 2026-12-25 抓包重放验证；其余字段逐字节保留，非 PlayViewUnite / 无 body 原样放行。
+// 1) 把 PlayViewUniteReq.vod（VideoVod，field 1）的 field 11 置 1：
+//    服务端据此在响应 stream_list 里给会员档（4K / 1080P60 等）下发带地址的试看流，
+//    同时 vod_info.quality 会回显请求的 qn（之前是 80，视频切了也显示 1080P）。
+// 2) 把请求头 x-bili-network-bin 的 field 1 从 2（蜂窝）改成 1（WiFi）：
+//    实测（2026-12-26）服务端只在 WiFi 下给会员画质试用；走 5G 时即使带 field 11=1，
+//    响应也只有空壳档位、没有试看地址和 QnTrialInfo。
+// 其余字段/请求头逐字节保留；非 PlayViewUnite / 无 body 原样放行。
 (function () {
   let enabled = true;
   try {
@@ -61,6 +64,68 @@
       else throw Error('wt ' + wt);
     }
     return out;
+  }
+  // 纯 JS base64（不依赖 atob/btoa，jsc/webview 都能用）
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  function b64decode(s) {
+    s = String(s).replace(/[^A-Za-z0-9+/=]/g, '');
+    const out = [];
+    let buf = 0, bits = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charAt(i);
+      if (c === '=') break;
+      const v = B64.indexOf(c);
+      if (v < 0) continue;
+      buf = (buf << 6) | v; bits += 6;
+      if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 0xff); }
+    }
+    return new Uint8Array(out);
+  }
+  function b64encode(u8) {
+    let out = '';
+    for (let i = 0; i < u8.length; i += 3) {
+      const a = u8[i], b = i + 1 < u8.length ? u8[i + 1] : 0, c = i + 2 < u8.length ? u8[i + 2] : 0;
+      out += B64.charAt(a >> 2) + B64.charAt(((a & 3) << 4) | (b >> 4));
+      out += i + 1 < u8.length ? B64.charAt(((b & 15) << 2) | (c >> 6)) : '=';
+      out += i + 2 < u8.length ? B64.charAt(c & 63) : '=';
+    }
+    return out;
+  }
+  // 把 x-bili-network-bin 的 field 1（varint，1=WiFi / 2=蜂窝）置 1；改不了就原样返回 null。
+  function patchNetworkHeader(value) {
+    try {
+      const bin = b64decode(value);
+      if (!bin.length) return null;
+      const fs = parseFields(bin);
+      const f1 = fs.filter(f => f.no === 1 && f.wt === 0);
+      if (!f1.length) return null;
+      const valStart = readVarint(bin, f1[0].start).end;
+      const cur = readVarint(bin, valStart).value;
+      if (cur !== 2) return null;
+      // 通常 1 字节 varint，直接改值字节；长度变化时重编码。
+      const nv = varintField(1, 1);
+      const parts = [];
+      for (let i = 0; i < fs.length; i++) {
+        const f = fs[i];
+        parts.push(f.no === 1 && f.wt === 0 ? nv : bin.subarray(f.start, f.end));
+      }
+      return b64encode(concat(parts));
+    } catch (_) { return null; }
+  }
+  // 在 $request.headers 里找 x-bili-network-bin（大小写不敏感），返回改好的 headers 副本或 null。
+  function patchHeaders(headers) {
+    if (!headers || typeof headers !== 'object') return null;
+    const keys = Object.keys(headers);
+    for (let i = 0; i < keys.length; i++) {
+      if (keys[i].toLowerCase() !== 'x-bili-network-bin') continue;
+      const nv = patchNetworkHeader(headers[keys[i]]);
+      if (!nv) return null;
+      const copy = {};
+      for (let j = 0; j < keys.length; j++) copy[keys[j]] = headers[keys[j]];
+      copy[keys[i]] = nv;
+      return copy;
+    }
+    return null;
   }
   function concat(list) {
     let len = 0;
@@ -122,7 +187,13 @@
     frame[0] = 0;
     new DataView(frame.buffer).setUint32(1, newPayload.length, false);
     frame.set(newPayload, 5);
-    $done({ body: frame });
+    const result = { body: frame };
+    try {
+      const hdrs = ($request && $request.headers) || null;
+      const patched = patchHeaders(hdrs);
+      if (patched) { result.headers = patched; console.log('[bili-play-trial] network-bin field1 2->1 (WiFi)'); }
+    } catch (_) {}
+    $done(result);
   } catch (_) {
     $done({});
   }

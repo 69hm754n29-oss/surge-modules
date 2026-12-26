@@ -162,7 +162,7 @@ def main():
         if req_url in line and 'type=http-request' in line:
             if 'argument="{' not in line:
                 sys.exit('请求脚本参数格式变化，请检查点赞参数')
-            return line.replace(req_url, req_url + '?v=like15', 1).replace('argument="{',
+            return line.replace(req_url, req_url + '?v=like16', 1).replace('argument="{',
                 'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",', 1)
         if pb_url not in line:
             return line
@@ -174,7 +174,7 @@ def main():
             part = dyn + r'(?:AllPersonal|Video(?:Personal)?)|'
             if part not in line:
                 sys.exit('上游 CDN 动态匹配已改变，请检查是否重叠')
-            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like15', 1)
+            return line.replace(part, '', 1).replace(pb_url, pb_url + '?v=like16', 1)
         if line.startswith('bilibili.protobuf ='):
             line = line.replace(dyn + 'All|', dyn + r'(?:All|Video)(?:Personal)?|', 1)
             old = r'view(?:unite)?\.v1\.View\/(?:View|RelatesFeed|AIRelateAsync)'
@@ -185,7 +185,7 @@ def main():
                          r'|viewunite\.v1\.View\/(?:ArcRefresh|Story)(?:\?[^\s]*)?'
                          r'|view\.v1\.View\/FeedView(?:\?[^\s]*)?')
                 line = line.replace(old, views, 1)
-        line = line.replace(pb_url, pb_url + '?v=like15', 1).replace('argument="{',
+        line = line.replace(pb_url, pb_url + '?v=like16', 1).replace('argument="{',
             'argument="{"likeEffect":"{{{点赞特效}}}","likeTheme":"{{{自定义装扮}}}",'
             '"airborneEnabled":"{{{空降助手}}}","bsbHost":"{{{空降助手域名}}}","bsbBackupHost":"{{{备用空降域名}}}",'
             '"bsbPolicy":"{{{空降助手策略}}}","seasonId":"{{{季编号}}}",', 1)
@@ -211,7 +211,7 @@ def main():
         sys.exit(f'占位符未声明：{missing}')
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
-    build = f'{stamp}.like-v15'
+    build = f'{stamp}.like-v16'
 
     # 脚本：填入上游源码
     srcs = js_literal({'kk': up['kk'], 'clyde': up['clyde']})

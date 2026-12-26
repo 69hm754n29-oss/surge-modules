@@ -29,11 +29,11 @@ function frame(data, gzip = false) {
   const head = Buffer.alloc(5); head[0] = +gzip; head.writeUInt32BE(body.length, 1);
   return new Uint8Array(Buffer.concat([head, body]));
 }
-function run(body, arg = '画质试用=1', url = URL_PLAY) {
+function run(body, arg = '画质试用=1', url = URL_PLAY, headers = {}) {
   let out = null, done = 0;
   const box = {
     Uint8Array, DataView, URL, TextDecoder, TextEncoder, $argument: arg,
-    $request: { url, method: 'POST', headers: {}, body },
+    $request: { url, method: 'POST', headers, body },
     $utils: { ungzip: v => new Uint8Array(zlib.gunzipSync(Buffer.from(v))) },
     console, $done: x => { out = x; done++; },
   };
@@ -105,4 +105,21 @@ const payload = Buffer.concat([block(1, vod), block(2, Buffer.from('united.playe
   assert.ok(req[0].startsWith('bili-play-trial ='), req[0].slice(0, 60));
   assert.ok(req[0].includes('binary-body-mode=1') && req[0].includes('requires-body=1'));
 }
-console.log('PASS play-trial: vod field 11=1 inserted, other fields byte-preserved, gzip frame decoded, off/non-playview/bad body untouched.');
+// 7) x-bili-network-bin field1=2（蜂窝）改成 1（WiFi），其它头原样；本来就是 1 或没有该头时不出 headers。
+{
+  const bin = Buffer.concat([num(1, 2), block(3, Buffer.from('unicom')), block(5, Buffer.from([0x10, 0xac, 0x4d, 0x18]))]).toString('base64');
+  const out = run(frame(payload), '画质试用=1', URL_PLAY, { 'x-bili-network-bin': bin, 'user-agent': 'grpc-c++/1.66.2 bili-universal/92500100' });
+  assert.ok(out.headers && out.headers['x-bili-network-bin'], 'headers returned');
+  const hb = Buffer.from(out.headers['x-bili-network-bin'], 'base64');
+  assert.deepEqual([...hb.slice(0, 2)], [8, 1], 'field1 2->1');
+  assert.equal(out.headers['user-agent'], 'grpc-c++/1.66.2 bili-universal/92500100', 'other headers preserved');
+  assert.equal(get(hb, 3)[0].toString(), 'unicom', 'other header fields kept');
+  // already wifi -> no headers returned
+  const wifi = Buffer.concat([num(1, 1), block(3, Buffer.from('unicom'))]).toString('base64');
+  const out2 = run(frame(payload), '画质试用=1', URL_PLAY, { 'x-bili-network-bin': wifi });
+  assert.equal(out2.headers, undefined, 'wifi header untouched');
+  // no header -> no headers
+  const out3 = run(frame(payload));
+  assert.equal(out3.headers, undefined);
+}
+console.log('PASS play-trial: vod field 11=1 inserted, network-bin 2->1, other fields/headers preserved, gzip frame decoded, off/non-playview/bad body untouched.');

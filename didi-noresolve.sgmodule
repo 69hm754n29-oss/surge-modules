@@ -1,9 +1,9 @@
 #!name=滴滴出行（no-resolve）
-#!desc=跟随 ifflagged/Romeo 上游自动更新；IP-CIDR 规则加 no-resolve；隐藏底部消息和行程，保留原有去广告规则。
+#!desc=跟随 ifflagged/Romeo-has-been-restricted 上游自动更新；IP-CIDR 规则加 no-resolve；隐藏底部消息和行程，保留原有去广告规则。
 #!author=树先生 / Minis
 #!category=Minis
 #!system=ios
-#!version=2026-12-25.1015
+#!version=2026-12-28.0748
 
 [Rule]
 DOMAIN,as.xiaojukeji.com,REJECT

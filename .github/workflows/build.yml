@@ -26,18 +26,30 @@ jobs:
         with: { python-version: '3.12' }
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
+      # 单个模块失败不拦其余模块：先把能更新的都构建完，
+      # 提交之后再由最后一步把失败标红，盯梢照样能报出来。
       - name: Build all modules
+        id: build
+        continue-on-error: true
+        run: sh build_all.sh
+      - name: Check generated JS
+        id: check
+        if: always()
         run: |
-          mkdir -p /tmp/before
-          git ls-files '*.sgmodule' '*.js' | xargs -r -I{} cp --parents {} /tmp/before/ 2>/dev/null || true
-          sh build_all.sh
           # 只校验生成产物，模板里有占位符
           for f in bilibili/bilibili.allinone.js bilibili/bilibili.skin.js danmu/danmu.surge.js restart-logger.js; do
             [ -f "$f" ] && { node --check "$f" || exit 1; }
           done
       - name: Commit if changed
+        if: always() && steps.check.outcome == 'success'
         run: |
           git config user.name github-actions
           git config user.email actions@github.com
           git add -A
           if git diff --cached --quiet; then echo "no upstream change"; else git commit -m "modules: sync upstream $(date -u +%F)"; git push; fi
+      - name: Report failed modules
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "以下模块构建失败（已回滚、保持旧版，其余模块已照常同步）："
+          cat /tmp/build-failures.txt
+          exit 1

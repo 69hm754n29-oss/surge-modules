@@ -1,3 +1,4 @@
+---
 name: build-modules
 on:
   schedule:
@@ -46,10 +47,10 @@ jobs:
           git config user.name github-actions
           git config user.email actions@github.com
           git add -A
-          if git diff --cached --quiet; then echo "no upstream change"; else git commit -m "modules: sync upstream $(date -u +%F)"; git push; fi
+          if git diff --cached --quiet; then echo "no upstream change"; else git commit -m "modules: sync upstream $(date -u +%F)"; git pull --rebase origin main; git push origin HEAD:main; fi
       - name: Report failed modules
-        if: steps.build.outcome == 'failure'
+        if: always() && steps.build.outcome == 'failure'
         run: |
           echo "以下模块构建失败（已回滚、保持旧版，其余模块已照常同步）："
-          cat /tmp/build-failures.txt
-          exit 1
+           cat /tmp/build-failures.txt
+         exit 1   
